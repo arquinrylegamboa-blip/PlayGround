@@ -14,6 +14,7 @@ const QUICK_BATTLE = {
   playerId: 'godzilla2019',
   enemies: ['ghidorah'],
   allies: [],
+  map: 'hongkong',
   weather: 'rain',
   time: 'sunset',
   intro: true,
@@ -59,6 +60,7 @@ export class Game {
     this.heroOffset = new THREE.Vector3();
     this.city = new City(this.scene, settings, this.effects, audio);
     this.environment.attachCity(this.city);
+    this.environment.setMapTheme(this.city.map);
     this.city.onDestruction = () => {
       if (this.ui) this.ui.toast('STRUCTURE COLLAPSED', 'info');
     };
@@ -119,10 +121,13 @@ export class Game {
     this.ui?.closeOverlays();
     this.clearMonsters();
     this.effects.clear();
+    this.city.setMap(config.map || 'hongkong', false);
+    this.environment.setMapTheme(this.city.map);
     this.city.reset();
     this.city.setWetness(config.weather === 'rain' || config.weather === 'storm');
     this.setWeather(config.weather || 'clear', true);
     this.setTime(config.time || 'sunset');
+    this.environment.snapAtmosphere();
     this.paused = false;
     this.input.reset();
     this.input.enabled = true;
@@ -302,7 +307,7 @@ export class Game {
       const enemies = this.monsters.filter(m => m.team !== (this.player?.team ?? 0) && !m.dead);
       const names = enemies.map(m => m.name.toUpperCase()).join(' + ');
       this.objective = enemies.length ? `SLAY ${names}` : 'HOSTILES ELIMINATED';
-      this.subObjective = `HONG KONG // ${this.environment.weather.toUpperCase()} // ${this.environment.hour.toFixed(1).padStart(4, '0')}:00`;
+      this.subObjective = `${this.city.map.short} // ${this.environment.weather.toUpperCase()} // ${this.environment.hour.toFixed(1).padStart(4, '0')}:00`;
     } else if (this.mode === 'sandbox') {
       this.objective = 'SANDBOX';
       this.subObjective = 'SPAWN, POSSESS, DESTROY';

@@ -1077,6 +1077,406 @@ function buildTiamat(def) {
   return { group: root, rig, baseHeight: 9.4 };
 }
 
+/* --------------------- expanded roster: new families ---------------------- */
+
+function buildQuadLegs(rig, pelvis, mats, opts = {}) {
+  const {
+    frontZ = -1.7, backZ = 1.55, x = 1.1, y = -0.25,
+    frontUpper = 1.65, frontLower = 1.4, backUpper = 1.85, backLower = 1.55,
+    r1 = 0.42, r2 = 0.32, r3 = 0.24, clawScale = 1,
+  } = opts;
+  const defs = [
+    [-x, frontZ, 'FL'], [x, frontZ, 'FR'],
+    [-x, backZ, 'BL'], [x, backZ, 'BR'],
+  ];
+  for (const [lx, lz, tag] of defs) {
+    const front = tag[0] === 'F';
+    const l = limb(pelvis, {
+      x: lx, y, z: lz,
+      upper: front ? frontUpper : backUpper,
+      lower: front ? frontLower : backLower,
+      r1, r2, r3, mat: mats.skin, endMat: mats.dark, rot: [0, 0, 0],
+    });
+    add(l.end, box(0.72 * clawScale, 0.3 * clawScale, 1.0 * clawScale), mats.dark, 0, -0.12, -0.28);
+    addClaws(l.end, mats.claw, 3, 0.2, 0.36 * clawScale, -0.2, -0.72);
+    rig[`leg${tag}`] = l;
+  }
+  rig.legL = rig.legFL; rig.legR = rig.legFR;
+  return rig;
+}
+
+function addSpikeCluster(parent, mats, count, area, rnd, scale = 1) {
+  for (let i = 0; i < count; i++) {
+    const a = rnd() * TAU;
+    const r = Math.sqrt(rnd());
+    const x = Math.cos(a) * r * area[0];
+    const z = Math.sin(a) * r * area[2];
+    const h = (0.35 + rnd() * 0.9) * scale;
+    add(parent, cone(0.12 * scale + rnd() * 0.1 * scale, h, 5), mats.plate,
+      x, area[1] + (rnd() - 0.5) * area[3], z,
+      (rnd() - 0.5) * 0.6, rnd() * TAU, (rnd() - 0.5) * 0.6);
+  }
+}
+
+function buildBehemoth(def) {
+  const B = def.build || {};
+  const mats = createMaterials(def);
+  const root = new THREE.Group();
+  const rig = { family: 'behemoth', def, mats, root, baseHeight: 8.2 };
+  const rnd = seeded(def.id);
+  const bodyY = 3.25;
+  const pelvis = grp(root, 0, bodyY, 0.9);
+  rig.pelvis = pelvis;
+  ellipsoid(pelvis, mats.skin, 0, 0, 0, 1.55 * (B.bulk || 1), 1.2, 1.75, 18, 12);
+  const torso = grp(pelvis, 0, 0.2, -1.5);
+  rig.torso = torso;
+  ellipsoid(torso, mats.skin, 0, 0.1, -1.0, 1.5, 1.4, 2.0, 18, 12);
+  ellipsoid(torso, mats.belly, 0, -0.5, -1.0, 1.05, 0.7, 1.45, 12, 8);
+  addFurClumps(torso, mats, 120, [1.25, 1.0, 1.6, 1.6], rnd, 1.35);
+  addFurClumps(pelvis, mats, 60, [1.25, 0, 1.4, 1.0], rnd, 1.2);
+  // crystal spine ridge
+  addSpikeCluster(torso, mats, 16, [0.9, 1.55, 1.5, 0.7], rnd, 1.25);
+  addSpikeCluster(pelvis, mats, 10, [0.9, 1.1, 1.2, 0.5], rnd, 1.0);
+  const neck = grp(torso, 0, 1.0, -2.5);
+  rig.neck = neck;
+  add(neck, cyl(0.62, 0.9, 1.1, 10), mats.skin, 0, 0.35, -0.45, -0.8, 0, 0);
+  const headG = makeHead(neck, {
+    mat: mats.skin, dark: mats.dark, eyeMat: mats.eye, teeth: mats.teeth, mouth: mats.mouth, claw: mats.claw,
+    x: 0, y: 0.95, z: -1.2, scale: 1.08, snout: 1.15, horns: 2, crest: true,
+  });
+  rig.head = headG.head; rig.jaw = headG.jaw;
+  // massive curved tusks
+  for (const s of [-1, 1]) {
+    const base = V(s * 0.44, -0.22, -0.72);
+    const mid = V(s * 0.78, -0.35, -1.45);
+    const tip = V(s * 1.02, 0.4, -1.85);
+    cylinderBetween(headG.head, mats.claw, base, mid, 0.16, 0.1, 7);
+    cylinderBetween(headG.head, mats.claw, mid, tip, 0.1, 0.025, 6);
+  }
+  add(headG.head, cone(0.18, 0.7, 5), mats.plate, 0, 0.62, 0.3, -0.4, 0, 0, 1, 1, 0.4);
+  buildQuadLegs(rig, pelvis, mats, {
+    frontZ: -1.9, backZ: 1.75, x: 1.25, y: -0.25,
+    frontUpper: 1.7, frontLower: 1.45, backUpper: 1.85, backLower: 1.55,
+    r1: 0.55, r2: 0.44, r3: 0.34, clawScale: 1.3,
+  });
+  const tail = makeTail(pelvis, { count: 8, length: 0.78, r: 0.55, taper: 0.9, mat: mats.skin, plateMat: mats.plate, plateScale: 1.1, x: 0, y: 0, z: 1.65, droop: -0.06 });
+  rig.tail = tail.segs;
+  addSpikeCluster(torso, mats, 8, [0.6, 1.5, 0.9, 0.5], rnd, 1.4);
+  rig.chestGlow = add(torso, sphere(0.4, 8, 6), mats.plateHot, 0, -0.2, -2.55, 0, 0, 0, 1, 1.4, 0.4);
+  rig.glowParts = [rig.chestGlow];
+  return { group: root, rig, baseHeight: 8.2 };
+}
+
+function buildMethuselah(def) {
+  const mats = createMaterials(def);
+  const root = new THREE.Group();
+  const rig = { family: 'methuselah', def, mats, root, baseHeight: 8.4 };
+  const rnd = seeded(def.id);
+  const bodyY = 3.35;
+  const pelvis = grp(root, 0, bodyY, 0.7);
+  rig.pelvis = pelvis;
+  ellipsoid(pelvis, mats.skin, 0, 0, 0, 1.8, 1.35, 2.1, 18, 12);
+  const torso = grp(pelvis, 0, 0.1, -1.5);
+  rig.torso = torso;
+  ellipsoid(torso, mats.skin, 0, 0.1, -1.0, 1.75, 1.5, 2.25, 18, 12);
+  ellipsoid(torso, mats.belly, 0, -0.55, -1.0, 1.25, 0.7, 1.6, 12, 8);
+  // stone shell
+  ellipsoid(torso, mats.dark, 0, 0.95, 0.0, 2.1, 0.95, 2.55, 20, 12);
+  ellipsoid(pelvis, mats.dark, 0, 0.95, 0.1, 1.9, 0.85, 1.9, 18, 10);
+  addSpikeCluster(torso, mats, 24, [1.9, 1.45, 2.2, 0.9], rnd, 1.5);
+  addSpikeCluster(pelvis, mats, 16, [1.6, 1.35, 1.7, 0.7], rnd, 1.35);
+  // moss / root fringe
+  addFurClumps(torso, mats, 60, [1.75, 0.2, 2.0, 1.1], rnd, 1.15);
+  addFurClumps(pelvis, mats, 30, [1.5, 0.1, 1.5, 0.8], rnd, 1.0);
+  const neck = grp(torso, 0, 0.45, -2.9);
+  rig.neck = neck;
+  add(neck, cyl(0.7, 1.0, 1.1, 10), mats.skin, 0, 0.15, -0.5, -0.95, 0, 0);
+  const headG = makeHead(neck, {
+    mat: mats.skin, dark: mats.dark, eyeMat: mats.eye, teeth: mats.teeth, mouth: mats.mouth, claw: mats.claw,
+    x: 0, y: 0.45, z: -1.15, scale: 1.18, snout: 1.2, horns: 2, crest: true,
+  });
+  rig.head = headG.head; rig.jaw = headG.jaw;
+  for (const s of [-1, 1]) add(headG.head, cone(0.16, 1.0, 5), mats.plate, s * 0.5, 0.45, 0.15, -0.3, 0, s * 0.6);
+  buildQuadLegs(rig, pelvis, mats, {
+    frontZ: -2.0, backZ: 1.8, x: 1.35, y: -0.3,
+    frontUpper: 1.75, frontLower: 1.5, backUpper: 1.95, backLower: 1.65,
+    r1: 0.6, r2: 0.5, r3: 0.4, clawScale: 1.4,
+  });
+  const tail = makeTail(pelvis, { count: 8, length: 0.8, r: 0.62, taper: 0.9, mat: mats.skin, plateMat: mats.plate, plateScale: 1.3, x: 0, y: 0, z: 1.8, droop: -0.04 });
+  rig.tail = tail.segs;
+  rig.chestGlow = add(torso, sphere(0.38, 8, 6), mats.plateHot, 0, -0.15, -2.7, 0, 0, 0, 1, 1.5, 0.4);
+  rig.glowParts = [rig.chestGlow];
+  return { group: root, rig, baseHeight: 8.4 };
+}
+
+function buildMuto(def) {
+  const mats = createMaterials(def);
+  const root = new THREE.Group();
+  const rig = { family: 'muto', def, mats, root, baseHeight: 8.9 };
+  const rnd = seeded(def.id);
+  const hipY = 4.0;
+  const pelvis = grp(root, 0, hipY, 0);
+  rig.pelvis = pelvis;
+  ellipsoid(pelvis, mats.skin, 0, 0, 0, 0.72, 0.85, 0.9, 14, 10);
+  const torso = grp(pelvis, 0, 0.55, 0);
+  rig.torso = torso;
+  ellipsoid(torso, mats.skin, 0, 0.95, -0.1, 0.82, 1.25, 0.85, 16, 12);
+  ellipsoid(torso, mats.belly, 0, 0.8, -0.6, 0.55, 0.8, 0.35, 10, 8);
+  // chitin ridges
+  for (let i = 0; i < 8; i++) add(torso, cone(0.11, 0.6, 4), mats.plate, (rnd() - 0.5) * 0.9, 0.8 + rnd() * 1.0, 0.55, -0.5, 0, (rnd() - 0.5) * 0.4, 1, 1, 0.35);
+  const neck = grp(torso, 0, 1.75, -0.35);
+  rig.neck = neck;
+  add(neck, cyl(0.26, 0.42, 0.85, 8), mats.skin, 0, 0.25, -0.15, -0.45, 0, 0);
+  const headG = makeHead(neck, {
+    mat: mats.skin, dark: mats.dark, eyeMat: mats.eye, teeth: mats.teeth, mouth: mats.mouth, claw: mats.claw,
+    x: 0, y: 0.72, z: -0.55, scale: 0.82, snout: 1.35, crest: true, horns: 2,
+  });
+  rig.head = headG.head; rig.jaw = headG.jaw;
+  for (const s of [-1, 1]) add(headG.head, cone(0.12, 1.0, 5), mats.plate, s * 0.28, 0.5, 0.15, -0.55, 0, s * 0.35);
+  // long blade arms
+  const armL = limb(torso, { x: -0.85, y: 1.25, z: -0.1, upper: 2.1, lower: 2.0, r1: 0.2, r2: 0.15, r3: 0.09, mat: mats.skin, endMat: mats.dark, rot: [0.15, 0, -0.18] });
+  const armR = limb(torso, { x: 0.85, y: 1.25, z: -0.1, upper: 2.1, lower: 2.0, r1: 0.2, r2: 0.15, r3: 0.09, mat: mats.skin, endMat: mats.dark, rot: [0.15, 0, 0.18] });
+  for (const [arm, s] of [[armL, -1], [armR, 1]]) {
+    add(arm.upper, cone(0.09, 0.8, 4), mats.plate, s * 0.14, -1.0, 0.05, 0.1, 0, s * 0.5);
+    add(arm.end, cone(0.07, 0.55, 4), mats.claw, 0, -0.35, -0.1, Math.PI, 0, 0);
+    addClaws(arm.end, mats.claw, 3, 0.1, 0.5, -0.25, -0.2);
+  }
+  rig.armL = armL; rig.armR = armR;
+  const legL = limb(pelvis, { x: -0.48, y: -0.1, z: 0, upper: 2.15, lower: 1.8, r1: 0.3, r2: 0.22, r3: 0.14, mat: mats.skin, endMat: mats.dark, rot: [0.1, 0, -0.06] });
+  const legR = limb(pelvis, { x: 0.48, y: -0.1, z: 0, upper: 2.15, lower: 1.8, r1: 0.3, r2: 0.22, r3: 0.14, mat: mats.skin, endMat: mats.dark, rot: [0.1, 0, 0.06] });
+  for (const leg of [legL, legR]) {
+    add(leg.end, box(0.42, 0.2, 0.95), mats.dark, 0, -0.1, -0.32);
+    addClaws(leg.end, mats.claw, 3, 0.12, 0.4, -0.12, -0.72);
+  }
+  rig.legL = legL; rig.legR = legR;
+  // vestigial wings
+  const wingL = makeWing(torso, { side: -1, span: 3.0, mat: mats.membrane, boneMat: mats.dark, glowMat: mats.membraneGlow, x: -0.6, y: 1.5, z: 0.2, baseRot: [-1.35, 0.35, -0.2], fingers: 3 });
+  const wingR = makeWing(torso, { side: 1, span: 3.0, mat: mats.membrane, boneMat: mats.dark, glowMat: mats.membraneGlow, x: 0.6, y: 1.5, z: 0.2, baseRot: [-1.35, -0.35, 0.2], fingers: 3 });
+  rig.wingL = wingL; rig.wingR = wingR;
+  const tail = makeTail(pelvis, { count: 9, length: 0.55, r: 0.3, taper: 0.86, mat: mats.skin, plateMat: mats.plate, plateScale: 0.6, x: 0, y: 0, z: 0.7, droop: -0.12 });
+  rig.tail = tail.segs;
+  rig.chestGlow = add(torso, sphere(0.24, 8, 6), mats.plateHot, 0, 0.65, -0.72, 0, 0, 0, 1, 1.5, 0.4);
+  rig.glowParts = [rig.chestGlow];
+  return { group: root, rig, baseHeight: 8.9 };
+}
+
+function buildSkullcrawler(def) {
+  const mats = createMaterials(def);
+  const root = new THREE.Group();
+  const rig = { family: 'skullcrawler', def, mats, root, baseHeight: 7.0 };
+  const rnd = seeded(def.id);
+  const bodyY = 2.45;
+  const pelvis = grp(root, 0, bodyY, 1.05);
+  rig.pelvis = pelvis;
+  ellipsoid(pelvis, mats.skin, 0, 0, 0, 0.95, 0.85, 1.5, 16, 12);
+  const torso = grp(pelvis, 0, 0.05, -1.35);
+  rig.torso = torso;
+  ellipsoid(torso, mats.skin, 0, 0.05, -0.8, 1.0, 0.9, 1.45, 16, 12);
+  ellipsoid(torso, mats.belly, 0, -0.35, -0.8, 0.72, 0.5, 1.0, 10, 8);
+  addSpikeCluster(torso, mats, 12, [0.75, 0.7, 1.1, 0.4], rnd, 0.8);
+  const neck = grp(torso, 0, 0.15, -1.85);
+  rig.neck = neck;
+  add(neck, cyl(0.4, 0.55, 0.7, 8), mats.skin, 0, 0.15, -0.3, -0.55, 0, 0);
+  const headG = makeHead(neck, {
+    mat: mats.skin, dark: mats.dark, eyeMat: mats.eye, teeth: mats.teeth, mouth: mats.mouth, claw: mats.claw,
+    x: 0, y: 0.35, z: -0.75, scale: 1.45, snout: 1.6, crest: false,
+  });
+  rig.head = headG.head; rig.jaw = headG.jaw;
+  ellipsoid(headG.head, mats.dark, 0, 0.28, -0.1, 0.75, 0.22, 0.85, 12, 8);
+  for (const s of [-1, 1]) add(headG.head, cone(0.12, 0.7, 4), mats.plate, s * 0.5, 0.38, 0.15, -0.2, 0, s * 0.8);
+  buildQuadLegs(rig, pelvis, mats, {
+    frontZ: -1.7, backZ: 1.55, x: 1.05, y: -0.2,
+    frontUpper: 1.5, frontLower: 1.3, backUpper: 1.65, backLower: 1.4,
+    r1: 0.38, r2: 0.28, r3: 0.18, clawScale: 1.15,
+  });
+  // elongated forearms
+  for (const key of ['legFL', 'legFR']) {
+    const l = rig[key];
+    if (l) { l.upper.scale.setScalar(1.15); }
+  }
+  const tail = makeTail(pelvis, { count: 10, length: 0.72, r: 0.48, taper: 0.9, mat: mats.skin, plateMat: mats.plate, plateScale: 0.7, x: 0, y: 0, z: 1.35, droop: -0.05 });
+  rig.tail = tail.segs;
+  rig.chestGlow = add(torso, sphere(0.26, 8, 6), mats.plateHot, 0, 0.2, -1.7, 0, 0, 0, 1, 1.3, 0.4);
+  rig.glowParts = [rig.chestGlow];
+  return { group: root, rig, baseHeight: 7.0 };
+}
+
+function buildWarbat(def) {
+  const mats = createMaterials(def);
+  const root = new THREE.Group();
+  const rig = { family: 'warbat', def, mats, root, baseHeight: 8.8 };
+  const rnd = seeded(def.id);
+  const base = grp(root, 0, 0.7, 2.6);
+  rig.pelvis = base;
+  const segs = [];
+  let node = base;
+  for (let i = 0; i < 10; i++) {
+    const seg = grp(node);
+    seg.rotation.x = i < 3 ? -0.08 : (i < 6 ? 0.14 : -0.1);
+    const r = 0.62 * Math.pow(0.91, i);
+    add(seg, cyl(r * 0.92, r, 0.8, 9), mats.skin, 0, 0.4, 0);
+    // dorsal ridge
+    add(seg, cone(r * 0.4, r * 1.6, 4), mats.plate, 0, 0.35, -r * 0.4, -0.3, 0, 0, 1, 1, 0.35);
+    for (const s of [-1, 1]) add(seg, cone(r * 0.3, r * 1.2, 4), mats.plate, s * r * 0.6, 0.4, 0, 0, 0, s * 1.1);
+    segs.push(seg);
+    node = grp(seg, 0, 0.8, 0);
+  }
+  rig.segments = segs;
+  rig.tail = segs;
+  // broad storm wings
+  const wingL = makeWing(segs[3], { side: -1, span: 6.2, mat: mats.membrane, boneMat: mats.dark, glowMat: mats.membraneGlow, x: -0.5, y: 0.35, z: 0, baseRot: [-1.0, 0.3, -0.25], fingers: 4 });
+  const wingR = makeWing(segs[3], { side: 1, span: 6.2, mat: mats.membrane, boneMat: mats.dark, glowMat: mats.membraneGlow, x: 0.5, y: 0.35, z: 0, baseRot: [-1.0, -0.3, 0.25], fingers: 4 });
+  rig.wingL = wingL; rig.wingR = wingR;
+  const headG = makeHead(node, {
+    mat: mats.skin, dark: mats.dark, eyeMat: mats.eye, teeth: mats.teeth, mouth: mats.mouth, claw: mats.claw,
+    x: 0, y: 0.25, z: -0.35, scale: 1.0, snout: 1.15, horns: 2, crest: true,
+  });
+  rig.head = headG.head; rig.jaw = headG.jaw;
+  for (const s of [-1, 1]) add(headG.head, cone(0.1, 0.9, 5), mats.plate, s * 0.36, 0.5, 0.2, -0.4, 0, s * 0.5);
+  // venom sacs
+  for (let i = 0; i < 5; i++) add(segs[i + 2], sphere(0.14, 6, 5), mats.plateHot, 0, 0.5, 0.18, 0, 0, 0, 1, 1.2, 1);
+  rig.chestGlow = add(segs[2], sphere(0.24, 8, 6), mats.plateHot, 0, 0.55, -0.5);
+  rig.glowParts = [rig.chestGlow];
+  return { group: root, rig, baseHeight: 8.8 };
+}
+
+function buildAnguirus(def) {
+  const mats = createMaterials(def);
+  const root = new THREE.Group();
+  const rig = { family: 'anguirus', def, mats, root, baseHeight: 7.2 };
+  const rnd = seeded(def.id);
+  const bodyY = 2.75;
+  const pelvis = grp(root, 0, bodyY, 0.9);
+  rig.pelvis = pelvis;
+  ellipsoid(pelvis, mats.skin, 0, 0, 0, 1.2, 0.9, 1.45, 16, 12);
+  const torso = grp(pelvis, 0, 0.05, -1.35);
+  rig.torso = torso;
+  ellipsoid(torso, mats.skin, 0, 0.05, -0.8, 1.25, 1.0, 1.7, 16, 12);
+  ellipsoid(torso, mats.belly, 0, -0.4, -0.8, 0.9, 0.55, 1.15, 10, 8);
+  // spiked carapace
+  ellipsoid(torso, mats.dark, 0, 0.65, 0.1, 1.45, 0.7, 1.85, 18, 10);
+  ellipsoid(pelvis, mats.dark, 0, 0.65, 0, 1.35, 0.65, 1.4, 16, 10);
+  addSpikeCluster(torso, mats, 30, [1.25, 1.0, 1.6, 0.5], rnd, 1.15);
+  addSpikeCluster(pelvis, mats, 18, [1.1, 0.95, 1.2, 0.4], rnd, 1.0);
+  const neck = grp(torso, 0, 0.35, -2.1);
+  rig.neck = neck;
+  add(neck, cyl(0.42, 0.6, 0.9, 8), mats.skin, 0, 0.2, -0.4, -0.8, 0, 0);
+  const headG = makeHead(neck, {
+    mat: mats.skin, dark: mats.dark, eyeMat: mats.eye, teeth: mats.teeth, mouth: mats.mouth, claw: mats.claw,
+    x: 0, y: 0.6, z: -0.95, scale: 1.0, snout: 1.15, horns: 2, crest: true,
+  });
+  rig.head = headG.head; rig.jaw = headG.jaw;
+  for (const s of [-1, 1]) add(headG.head, cone(0.12, 1.1, 5), mats.plate, s * 0.32, 0.5, 0.2, -0.35, 0, s * 0.4);
+  buildQuadLegs(rig, pelvis, mats, {
+    frontZ: -1.65, backZ: 1.5, x: 1.05, y: -0.2,
+    frontUpper: 1.45, frontLower: 1.25, backUpper: 1.55, backLower: 1.35,
+    r1: 0.42, r2: 0.34, r3: 0.24, clawScale: 1.1,
+  });
+  const tail = makeTail(pelvis, { count: 8, length: 0.68, r: 0.42, taper: 0.88, mat: mats.skin, plateMat: mats.plate, plateScale: 0.9, x: 0, y: 0, z: 1.35, droop: -0.06 });
+  rig.tail = tail.segs;
+  // club tail
+  add(tail.tip, sphere(0.55, 10, 8), mats.dark, 0, 0, 0.2, 0, 0, 0, 1, 1, 1.3);
+  addSpikeCluster(tail.tip, mats, 10, [0.45, 0.1, 0.5, 0.3], rnd, 0.9);
+  rig.chestGlow = add(torso, sphere(0.26, 8, 6), mats.plateHot, 0, 0.1, -2.25, 0, 0, 0, 1, 1.3, 0.4);
+  rig.glowParts = [rig.chestGlow];
+  return { group: root, rig, baseHeight: 7.2 };
+}
+
+function buildBaragon(def) {
+  const mats = createMaterials(def);
+  const root = new THREE.Group();
+  const rig = { family: 'baragon', def, mats, root, baseHeight: 6.7 };
+  const rnd = seeded(def.id);
+  const bodyY = 2.45;
+  const pelvis = grp(root, 0, bodyY, 0.8);
+  rig.pelvis = pelvis;
+  ellipsoid(pelvis, mats.skin, 0, 0, 0, 1.0, 0.82, 1.2, 14, 10);
+  const torso = grp(pelvis, 0, 0.05, -1.15);
+  rig.torso = torso;
+  ellipsoid(torso, mats.skin, 0, 0.05, -0.7, 1.05, 0.92, 1.4, 16, 12);
+  ellipsoid(torso, mats.belly, 0, -0.35, -0.7, 0.78, 0.5, 0.95, 10, 8);
+  addSpikeCluster(torso, mats, 10, [0.85, 0.85, 1.1, 0.4], rnd, 0.7);
+  const neck = grp(torso, 0, 0.4, -1.8);
+  rig.neck = neck;
+  add(neck, cyl(0.36, 0.5, 0.75, 8), mats.skin, 0, 0.2, -0.3, -0.7, 0, 0);
+  const headG = makeHead(neck, {
+    mat: mats.skin, dark: mats.dark, eyeMat: mats.eye, teeth: mats.teeth, mouth: mats.mouth, claw: mats.claw,
+    x: 0, y: 0.55, z: -0.8, scale: 0.92, snout: 1.05, crest: true,
+  });
+  rig.head = headG.head; rig.jaw = headG.jaw;
+  // forehead horn
+  add(headG.head, cone(0.16, 1.25, 6), mats.plate, 0, 0.62, -0.25, -0.35, 0, 0);
+  // oversized ears
+  for (const s of [-1, 1]) {
+    const ear = grp(headG.head, s * 0.52, 0.35, 0.15, 0.1, 0, s * 0.65);
+    add(ear, cone(0.28, 1.1, 4), mats.membrane, 0, 0.35, 0, 0, 0, 0, 1, 1, 0.18);
+  }
+  buildQuadLegs(rig, pelvis, mats, {
+    frontZ: -1.45, backZ: 1.3, x: 0.9, y: -0.18,
+    frontUpper: 1.3, frontLower: 1.15, backUpper: 1.45, backLower: 1.25,
+    r1: 0.34, r2: 0.27, r3: 0.18, clawScale: 1.0,
+  });
+  const tail = makeTail(pelvis, { count: 7, length: 0.62, r: 0.36, taper: 0.87, mat: mats.skin, plateMat: mats.plate, plateScale: 0.7, x: 0, y: 0, z: 1.2, droop: -0.08 });
+  rig.tail = tail.segs;
+  // furnace chest
+  rig.chestGlow = add(torso, sphere(0.32, 8, 6), mats.plateHot, 0, 0.0, -1.85, 0, 0, 0, 1.2, 1.5, 0.5);
+  rig.glowParts = [rig.chestGlow];
+  return { group: root, rig, baseHeight: 6.7 };
+}
+
+function buildDestoroyah(def) {
+  const mats = createMaterials(def);
+  const root = new THREE.Group();
+  const rig = { family: 'destoroyah', def, mats, root, baseHeight: 10.0 };
+  const rnd = seeded(def.id);
+  const hipY = 4.1;
+  const pelvis = grp(root, 0, hipY, 0);
+  rig.pelvis = pelvis;
+  ellipsoid(pelvis, mats.skin, 0, 0, 0, 1.15, 0.9, 1.0, 16, 12);
+  const torso = grp(pelvis, 0, 0.55, 0);
+  rig.torso = torso;
+  ellipsoid(torso, mats.skin, 0, 1.1, 0, 1.32, 1.5, 1.0, 18, 14);
+  ellipsoid(torso, mats.belly, 0, 1.0, -0.55, 0.8, 1.0, 0.42, 12, 8);
+  // jagged dorsal blades
+  for (let i = 0; i < 9; i++) {
+    add(torso, cone(0.16 + rnd() * 0.12, 1.1 + rnd() * 0.9, 5), mats.plate, 0, 2.1 - i * 0.22, 0.72 + i * 0.02, -0.35, 0, 0, 1, 1, 0.4);
+  }
+  const neck = grp(torso, 0, 2.35, -0.2);
+  rig.neck = neck;
+  add(neck, cyl(0.34, 0.48, 0.8, 8), mats.skin, 0, 0.3, -0.1, -0.3, 0, 0);
+  const headG = makeHead(neck, {
+    mat: mats.skin, dark: mats.dark, eyeMat: mats.eye, teeth: mats.teeth, mouth: mats.mouth, claw: mats.claw,
+    x: 0, y: 0.9, z: -0.3, scale: 1.12, snout: 1.2, horns: 2, crest: true,
+  });
+  rig.head = headG.head; rig.jaw = headG.jaw;
+  // executioner horn
+  add(headG.head, cone(0.2, 1.75, 6), mats.plate, 0, 0.7, 0.2, -0.5, 0, 0);
+  for (const s of [-1, 1]) add(headG.head, cone(0.11, 1.05, 5), mats.plate, s * 0.4, 0.48, 0.28, -0.35, 0, s * 0.5);
+  // wings
+  const wingL = makeWing(torso, { side: -1, span: 6.4, mat: mats.membrane, boneMat: mats.plate, glowMat: mats.membraneGlow, x: -0.9, y: 1.8, z: 0.3, baseRot: [-1.1, 0.3, -0.2], fingers: 4 });
+  const wingR = makeWing(torso, { side: 1, span: 6.4, mat: mats.membrane, boneMat: mats.plate, glowMat: mats.membraneGlow, x: 0.9, y: 1.8, z: 0.3, baseRot: [-1.1, -0.3, 0.2], fingers: 4 });
+  rig.wingL = wingL; rig.wingR = wingR;
+  const armL = limb(torso, { x: -1.25, y: 1.8, z: 0, upper: 1.85, lower: 1.7, r1: 0.34, r2: 0.26, r3: 0.18, mat: mats.skin, endMat: mats.dark, rot: [0.1, 0, -0.18] });
+  const armR = limb(torso, { x: 1.25, y: 1.8, z: 0, upper: 1.85, lower: 1.7, r1: 0.34, r2: 0.26, r3: 0.18, mat: mats.skin, endMat: mats.dark, rot: [0.1, 0, 0.18] });
+  for (const [arm, s] of [[armL, -1], [armR, 1]]) {
+    add(arm.upper, cone(0.1, 0.9, 5), mats.plate, s * 0.22, -0.9, 0.1, 0, 0, s * 0.7);
+    addClaws(arm.end, mats.claw, 3, 0.16, 0.55, -0.22, -0.25);
+  }
+  rig.armL = armL; rig.armR = armR;
+  const legL = limb(pelvis, { x: -0.68, y: -0.15, z: 0, upper: 2.05, lower: 1.85, r1: 0.44, r2: 0.34, r3: 0.25, mat: mats.skin, endMat: mats.dark, rot: [0.05, 0, -0.05] });
+  const legR = limb(pelvis, { x: 0.68, y: -0.15, z: 0, upper: 2.05, lower: 1.85, r1: 0.44, r2: 0.34, r3: 0.25, mat: mats.skin, endMat: mats.dark, rot: [0.05, 0, 0.05] });
+  for (const leg of [legL, legR]) {
+    add(leg.end, box(0.65, 0.3, 1.05), mats.dark, 0, -0.15, -0.3);
+    addClaws(leg.end, mats.claw, 3, 0.18, 0.42, -0.18, -0.72);
+  }
+  rig.legL = legL; rig.legR = legR;
+  const tail = makeTail(pelvis, { count: 9, length: 0.72, r: 0.48, taper: 0.89, mat: mats.skin, plateMat: mats.plate, plateScale: 1.0, x: 0, y: 0, z: 0.85, droop: -0.1 });
+  rig.tail = tail.segs;
+  rig.chestGlow = add(torso, sphere(0.4, 8, 6), mats.plateHot, 0, 1.1, -0.82, 0, 0, 0, 1.1, 1.5, 0.4);
+  rig.glowParts = [rig.chestGlow];
+  return { group: root, rig, baseHeight: 10.0 };
+}
+
 const BUILDERS = {
   godzilla: buildGodzilla,
   kong: buildKong,
@@ -1087,6 +1487,14 @@ const BUILDERS = {
   shimo: buildShimo,
   scylla: buildScylla,
   tiamat: buildTiamat,
+  behemoth: buildBehemoth,
+  methuselah: buildMethuselah,
+  muto: buildMuto,
+  skullcrawler: buildSkullcrawler,
+  warbat: buildWarbat,
+  anguirus: buildAnguirus,
+  baragon: buildBaragon,
+  destoroyah: buildDestoroyah,
 };
 
 export function createMonsterModel(def) {

@@ -84,6 +84,8 @@ export class Environment {
     this.renderer = null;
     this.current = { ...PALETTES.dusk };
     this.target = { ...PALETTES.dusk };
+    this.map = null;
+    this.mapTint = null;
     this.fogDensity = 0.0012;
     this.targetFog = 0.0012;
     this.flash = 0;
@@ -208,6 +210,32 @@ export class Environment {
 
   attachCity(city) { this.city = city; this.applyCityState(); }
   attachRenderer(renderer) { this.renderer = renderer; }
+
+  setMapTheme(map) {
+    this.map = map || null;
+    this.mapTint = map ? {
+      fog: map.fog, horizon: map.sky ?? map.fog, top: map.skyTop ?? map.sky ?? map.fog,
+      ambient: map.accent, hemiSky: map.accent, ground: map.ground,
+    } : null;
+    this.applyHour(this.hour, false);
+  }
+
+  snapAtmosphere() {
+    this.applyHour(this.hour, true);
+    this.fogDensity = this.targetFog;
+    this.applyCityState();
+    this.applyAtmosphereNow();
+  }
+
+  applyAtmosphereNow() {
+    const c = this.current;
+    this.skyMat.uniforms.topColor.value.setHex(c.top);
+    this.skyMat.uniforms.horizonColor.value.setHex(c.horizon);
+    this.skyMat.uniforms.bottomColor.value.setHex(c.bottom);
+    this.skyMat.uniforms.sunColor.value.setHex(c.sun);
+    this.scene.fog.color.setHex(c.fog);
+    this.scene.fog.density = this.fogDensity;
+  }
   setShadows(on) {
     this.sun.castShadow = on;
     if (this.renderer) {
@@ -253,6 +281,22 @@ export class Environment {
   applyHour(hour, immediate = false) {
     this.hour = hour;
     const p = this.samplePalette(hour);
+    if (this.mapTint) {
+      p.fog = mixHex(p.fog, this.mapTint.fog, 0.58);
+      p.horizon = mixHex(p.horizon, this.mapTint.horizon, 0.42);
+      p.top = mixHex(p.top, this.mapTint.top, 0.45);
+      p.hemiSky = mixHex(p.hemiSky, this.mapTint.hemiSky, 0.3);
+      p.ambient = mixHex(p.ambient, this.mapTint.ambient, 0.16);
+      p.bottom = mixHex(p.bottom, this.mapTint.ground, 0.2);
+      if (this.map?.id === 'arctic') {
+        p.hemiInt *= 1.4;
+        p.ambient = mixHex(p.ambient, 0x3a6a8a, 0.34);
+        p.exposure *= 1.1;
+      } else if (this.map?.id === 'hollow') {
+        p.hemiInt *= 1.22;
+        p.exposure *= 1.05;
+      }
+    }
     this.target = p;
     if (immediate) this.current = { ...p };
     const angle = ((hour - 6) / 12) * Math.PI;

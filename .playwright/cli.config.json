@@ -1,0 +1,20 @@
+{
+  "outputDir": "/home/runner/.local/share/omgithub-playwright/output",
+  "browser": {
+    "browserName": "chromium",
+    "launchOptions": {
+      "headless": false,
+      "args": [
+        "--enable-gpu",
+        "--ignore-gpu-blocklist",
+        "--enable-unsafe-webgpu",
+        "--use-angle=vulkan",
+        "--enable-features=Vulkan",
+        "--use-vulkan=swiftshader",
+        "--use-webgpu-adapter=swiftshader",
+        "--disable-vulkan-surface"
+      ],
+      "executablePath": "/usr/bin/chromium"
+    }
+  }
+}

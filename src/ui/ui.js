@@ -1,4 +1,5 @@
 import { MonsterData, getMonster, TEAM_NAMES } from '../monsters/data.js';
+import { MAPS, getMap } from '../world/maps.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
@@ -23,6 +24,22 @@ function glyph(family, cls = '') {
       return `${open}<path d="M60 42c-9 0-16 8-16 18s7 18 16 18 16-8 16-18-7-18-16-18Z" fill="currentColor" fill-opacity=".13"/><path d="M48 48 20 30l12 24-18 6 22 8M72 48l28-18-12 24 18 6-22 8M44 72 16 84l18 10 12-14M76 72l28 12-18 10-12-14M52 76 40 104M68 76l12 28"/><path d="M50 38c-6-10-2-18 4-22M70 38c6-10 2-18-4-22"/><circle cx="55" cy="55" r="2" fill="currentColor"/><circle cx="65" cy="55" r="2" fill="currentColor"/>${close}`;
     case 'tiamat':
       return `${open}<path d="M60 14c14 8 20 22 16 36-4 14-16 22-16 36 0 8 4 14 10 18M60 14c-14 8-20 22-16 36 4 14 16 22 16 36 0 8-4 14-10 18" fill="currentColor" fill-opacity=".13"/><path d="M60 20v70M60 30c-8 4-12 10-12 16M60 30c8 4 12 10 12 16M60 60c-10 4-14 12-14 20M60 60c10 4 14 12 14 20"/><path d="M48 24 36 16l2 14M72 24l12-8-2 14M44 42 30 38l8 12M76 42l14-4-8 12"/><circle cx="60" cy="22" r="4"/>${close}`;
+    case 'behemoth':
+      return `${open}<path d="M18 68c2-14 14-24 30-24h24c16 0 28 10 30 24 2 12-6 22-18 22H36c-12 0-20-10-18-22Z" fill="currentColor" fill-opacity=".13"/><path d="M30 46 20 28l16 10 6-16 8 16 8-16 6 16 16-10-10 18"/><path d="M42 64c8-6 28-6 36 0M36 88v14M52 88v14M68 88v14M84 88v14"/><path d="M28 60c-10 4-16 12-16 22M92 60c10 4 16 12 16 22"/><circle cx="48" cy="56" r="2.2" fill="currentColor"/><circle cx="72" cy="56" r="2.2" fill="currentColor"/>${close}`;
+    case 'methuselah':
+      return `${open}<path d="M14 72c4-20 22-34 46-34s42 14 46 34c2 12-8 22-22 22H36c-14 0-24-10-22-22Z" fill="currentColor" fill-opacity=".13"/><path d="M26 56 18 30l16 12 10-24 10 22 12-24 8 24 16-12-10 28"/><path d="M34 84v16M50 84v16M70 84v16M86 84v16"/><path d="M24 66c-8 2-14 8-16 16M96 66c8 2 14 8 16 16"/><circle cx="48" cy="60" r="2.2" fill="currentColor"/><circle cx="72" cy="60" r="2.2" fill="currentColor"/>${close}`;
+    case 'muto':
+      return `${open}<path d="M60 30c-8 0-14 8-14 18s6 18 14 18 14-8 14-18-6-18-14-18Z" fill="currentColor" fill-opacity=".13"/><path d="M50 36 34 16l6 20-16 4 18 10M70 36l16-20-6 20 16 4-18 10"/><path d="M48 64 28 82l14 10M72 64l20 18-14 10M52 66 44 104M68 66l8 38"/><path d="M54 28l-6-16M66 28l6-16"/><circle cx="55" cy="46" r="2" fill="currentColor"/><circle cx="65" cy="46" r="2" fill="currentColor"/>${close}`;
+    case 'skullcrawler':
+      return `${open}<path d="M20 58c0-14 14-24 34-24h16c18 0 30 10 30 22 0 14-14 24-32 24H46c-16 0-26-8-26-22Z" fill="currentColor" fill-opacity=".13"/><path d="M30 44 18 30l16 2 4-14 10 14M60 34 70 18l4 16 14-4-10 16"/><path d="M36 80 22 100l18-6M84 80l14 20-18-6"/><path d="M38 62h44M44 70c8 6 24 6 32 0"/><circle cx="44" cy="52" r="2.2" fill="currentColor"/><circle cx="76" cy="52" r="2.2" fill="currentColor"/>${close}`;
+    case 'warbat':
+      return `${open}<path d="M60 104c-10-18-8-34 0-48 8 14 10 30 0 48Z" fill="currentColor" fill-opacity=".13"/><path d="M60 56C48 44 34 36 22 26c-6-6-2-16 6-14 10 2 16 10 24 20M60 56c12-12 26-20 38-30 6-6 2-16-6-14-10 2-16 10-24 20"/><path d="M60 62c-6-10-6-20 0-30 6 10 6 20 0 30Z"/><path d="M24 20l-4-8 8 2 2-8 4 8M96 20l4-8-8 2-2-8-4 8"/><path d="M46 72c-6 6-6 12 0 16M74 72c6 6 6 12 0 16"/><circle cx="54" cy="46" r="2" fill="currentColor"/><circle cx="66" cy="46" r="2" fill="currentColor"/>${close}`;
+    case 'anguirus':
+      return `${open}<path d="M16 70c2-16 18-28 44-28s42 12 44 28c2 12-8 22-22 22H38c-14 0-24-10-22-22Z" fill="currentColor" fill-opacity=".13"/><path d="M24 54 14 34l18 10 6-18 10 16 12-20 10 20 10-16 6 18 18-10-10 20"/><path d="M34 86v16M50 86v16M70 86v16M86 86v16"/><path d="M30 62c-8 4-12 10-14 18M90 62c8 4 12 10 14 18"/><path d="M100 78l10 4-8 8"/><circle cx="46" cy="60" r="2.2" fill="currentColor"/><circle cx="74" cy="60" r="2.2" fill="currentColor"/>${close}`;
+    case 'baragon':
+      return `${open}<path d="M20 68c2-14 16-24 38-24h8c20 0 34 10 36 24 2 12-8 22-22 22H40c-14 0-22-10-20-22Z" fill="currentColor" fill-opacity=".13"/><path d="M44 46 36 26l14 10 4-18 8 16 10-14 2 18 14-10-8 20"/><path d="M36 86v16M52 86v16M68 86v16M84 86v16"/><path d="M28 60c-10 2-16 10-16 20M92 60c10 2 16 10 16 20"/><path d="M28 44 18 32l14 2M92 44l10-12-14 2"/><circle cx="48" cy="60" r="2.2" fill="currentColor"/><circle cx="72" cy="60" r="2.2" fill="currentColor"/>${close}`;
+    case 'destoroyah':
+      return `${open}<path d="M60 24c-10 0-18 10-18 24 0 12 6 22 18 22s18-10 18-22c0-14-8-24-18-24Z" fill="currentColor" fill-opacity=".13"/><path d="M60 8 48 0l8 14M60 8l12-8-8 14"/><path d="M42 48 10 30l20 30-16 8 30 4M78 48l32-18-20 30 16 8-30 4"/><path d="M48 68 36 104l12-10 12 10-8-36M72 68l12 36-12-10-12 10 8-36"/><path d="M34 44 16 40l10 12M86 44l18-4-10 12"/><circle cx="52" cy="38" r="2.2" fill="currentColor"/><circle cx="68" cy="38" r="2.2" fill="currentColor"/>${close}`;
     default:
       return `${open}<path d="M60 20c-12 0-20 10-18 24l4 22c-10 6-16 18-14 32 1 8 6 14 12 16l-4 12h12l6-10h8l6 10h12l-4-12c6-2 11-8 12-16 2-14-4-26-14-32l4-22c2-14-6-24-18-24Z" fill="currentColor" fill-opacity=".13"/><path d="M60 20 48 2l8 16M60 20l12-18-8 16M50 34c-8-10-16-14-24-14l10 14M70 34c8-10 16-14 24-14l-10 14M44 48l16 8 16-8M52 64h16M52 74h16"/><circle cx="52" cy="38" r="2.2" fill="currentColor"/><circle cx="68" cy="38" r="2.2" fill="currentColor"/><path d="M30 96c8 4 20 6 30 6s22-2 30-6"/>${close}`;
   }
@@ -48,6 +65,7 @@ export class UI {
     this.selectedId = 'godzilla2019';
     this.opponentId = 'ghidorah';
     this.mode = 'battle';
+    this.map = 'hongkong';
     this.weather = 'storm';
     this.time = 'sunset';
     this.force = 'duel';
@@ -97,7 +115,7 @@ export class UI {
       <div class="menu-scroll">
         <div class="menu-hero">
           <div class="hero-copy">
-            <div class="eyebrow"><span class="live-dot"></span> LIVE TITAN SIMULATION // HONG KONG</div>
+            <div class="eyebrow"><span class="live-dot"></span> LIVE TITAN SIMULATION // <span id="menu-region">HONG KONG</span></div>
             <h1 class="hero-title">TITAN<span>BOX</span></h1>
             <p class="hero-sub">Command the alpha. Break the city. Outlast the storm.</p>
 
@@ -119,8 +137,8 @@ export class UI {
             </div>
 
             <div class="hero-stats">
-              <div><b>14</b><span>TITANS</span></div>
-              <div><b>01</b><span>DESTRUCTIBLE CITY</span></div>
+              <div><b id="stat-titans">${MonsterData.length}</b><span>TITANS</span></div>
+              <div><b>03</b><span>BATTLEFIELDS</span></div>
               <div><b>&infin;</b><span>CHAOS</span></div>
             </div>
             <div class="launch-summary" id="launch-summary"></div>
@@ -148,6 +166,12 @@ export class UI {
         </div>
 
         <div class="config-strip">
+          <div class="config-block">
+            <label>BATTLEFIELD</label>
+            <div class="chips" id="map-chips">
+              ${MAPS.map((m) => `<button class="chip${m.id === 'hongkong' ? ' active' : ''}" data-map="${m.id}">${m.short}</button>`).join('')}
+            </div>
+          </div>
           <div class="config-block">
             <label>ENEMY FORCE</label>
             <div class="chips" id="force-chips">
@@ -235,7 +259,7 @@ export class UI {
 
         <div class="minimap-wrap">
           <canvas id="minimap" width="180" height="180"></canvas>
-          <span>HONG KONG</span>
+          <span id="minimap-map">HONG KONG</span>
           <em id="minimap-count">2 TITANS</em>
         </div>
       </div>
@@ -464,6 +488,7 @@ export class UI {
     this.launch = $('#launch');
     this.launchLabel = $('#launch-label');
     this.launchSummary = $('#launch-summary');
+    this.menuRegion = $('#menu-region');
     this.dossier = $('#dossier');
     this.menuPortrait = $('#menu-portrait');
     this.menuName = $('#menu-name');
@@ -494,6 +519,7 @@ export class UI {
     this.hudTime = $('#hud-time');
     this.minimap = $('#minimap');
     this.minimapCount = $('#minimap-count');
+    this.minimapMap = $('#minimap-map');
     this.sandboxPanel = $('#sandbox-panel');
     this.sandboxRoster = $('#sandbox-roster');
     this.sandboxCount = $('#sandbox-count');
@@ -531,6 +557,8 @@ export class UI {
       </button>
     `).join('');
     this.root.querySelector('#roster-count').textContent = `${MonsterData.length} SIGNATURES`;
+    const stat = this.root.querySelector('#stat-titans');
+    if (stat) stat.textContent = MonsterData.length;
   }
 
   buildRivals() {
@@ -609,14 +637,17 @@ export class UI {
     if (!this.launchSummary) return;
     const m = getMonster(this.selectedId);
     const rival = getMonster(this.opponentId);
+    const map = getMap(this.map);
+    if (this.menuRegion) this.menuRegion.textContent = map.short;
+    this.menu?.style.setProperty('--map-accent', hex(map.accent));
     if (this.mode === 'battle') {
       const force = { duel: 'DUEL', assault: 'ASSAULT', gauntlet: 'GAUNTLET', war: 'WAR' }[this.force];
-      this.launchSummary.textContent = `${m.name.toUpperCase()} // ${force} // ${this.weather.toUpperCase()} // ${this.time.toUpperCase()}`;
+      this.launchSummary.textContent = `${m.name.toUpperCase()} // ${force} // ${map.short} // ${this.weather.toUpperCase()} // ${this.time.toUpperCase()}`;
       this.launchSummary.dataset.rival = rival?.name || '';
     } else if (this.mode === 'roam') {
-      this.launchSummary.textContent = `${m.name.toUpperCase()} // FREE ROAM // ${this.weather.toUpperCase()}`;
+      this.launchSummary.textContent = `${m.name.toUpperCase()} // ${map.short} // FREE ROAM // ${this.weather.toUpperCase()}`;
     } else {
-      this.launchSummary.textContent = `${m.name.toUpperCase()} // SANDBOX // UNLIMITED SPAWNS`;
+      this.launchSummary.textContent = `${m.name.toUpperCase()} // ${map.short} // SANDBOX // UNLIMITED SPAWNS`;
     }
   }
 
@@ -638,6 +669,7 @@ export class UI {
         playerId,
         enemies: enemies.filter(Boolean),
         allies: allies.filter(Boolean),
+        map: this.map,
         weather: this.weather,
         time: this.time,
         intro: true,
@@ -650,6 +682,7 @@ export class UI {
       playerId,
       enemies: [],
       allies: [],
+      map: this.map,
       weather: this.weather,
       time: this.time,
       intro: false,
@@ -674,6 +707,20 @@ export class UI {
 
       const mode = e.target.closest('[data-mode]');
       if (mode) { this.setMode(mode.dataset.mode); return; }
+
+      const mapBtn = e.target.closest('[data-map]');
+      if (mapBtn) {
+        const map = getMap(mapBtn.dataset.map);
+        this.map = map.id;
+        this.weather = map.weather;
+        this.time = map.time;
+        this.setChip('#map-chips', '.chip', 'map', this.map);
+        this.setChip('#weather-chips', '.chip', 'weather', this.weather);
+        this.setChip('#time-chips', '.chip', 'time', this.time);
+        this.updateLaunchSummary();
+        this.audio?.click?.();
+        return;
+      }
 
       const weather = e.target.closest('[data-weather]');
       if (weather) {
@@ -1021,6 +1068,7 @@ export class UI {
     ctx.strokeRect(0.5, 0.5, w - 1, w - 1);
     const alive = game.monsters.filter((m) => !m.dead).length;
     this.minimapCount.textContent = `${alive} TITAN${alive === 1 ? '' : 'S'}`;
+    if (this.minimapMap && game.city?.map) this.minimapMap.textContent = game.city.map.short;
   }
 
   toast(text, kind = 'info') {

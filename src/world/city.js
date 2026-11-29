@@ -1,13 +1,45 @@
 import * as THREE from 'three';
+import { getMap } from './maps.js';
 
 /* ---------------------------------------------------------------------------
-   Hong Kong-inspired destructible city. Buildings are stacked structural
-   sections: damage cracks glass, exposes rebar, then peels whole sections off
-   as rigid debris instead of disappearing.
+   Destructible battlefield. Buildings are stacked structural sections: damage
+   cracks glass, exposes rebar, then peels whole sections off as rigid debris
+   instead of disappearing. The same city grid is dressed for Hong Kong, the
+   Hollow Earth and an Arctic outpost.
 --------------------------------------------------------------------------- */
 
 const TAU = Math.PI * 2;
 const rnd = (() => { let s = 1337; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })();
+
+/* Small scene-graph helpers for map landmarks. */
+function grp(parent, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.set(rx, ry, rz);
+  parent.add(g);
+  return g;
+}
+function add(parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.rotation.set(rx, ry, rz);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+function box(w, h, d) { return new THREE.BoxGeometry(w, h, d); }
+function cyl(rt, rb, h, s = 8) { return new THREE.CylinderGeometry(rt, rb, h, s); }
+function cone(r, h, s = 8) { return new THREE.ConeGeometry(r, h, s); }
+function ellipsoid(parent, mat, x, y, z, sx, sy, sz, w = 14, h = 10) {
+  return add(parent, new THREE.SphereGeometry(1, w, h), mat, x, y, z, 0, 0, 0).scale.set(sx, sy, sz);
+}
+function addCrystal(parent, mat, x, y, z, r, h, rot = 0) {
+  const g = grp(parent, x, y, z, 0, 0, rot);
+  const m = add(g, new THREE.ConeGeometry(r, h, 5), mat, 0, h / 2, 0);
+  m.scale.z = 0.7;
+  return g;
+}
 
 function hexToRgb(hex) { return { r: (hex >> 16) & 255, g: (hex >> 8) & 255, b: hex & 255 }; }
 function shade(hex, amt) { const c = hexToRgb(hex); return `rgb(${Math.max(0, c.r + amt)},${Math.max(0, c.g + amt)},${Math.max(0, c.b + amt)})`; }
@@ -131,6 +163,28 @@ function neonTexture(text, color) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+function auroraTexture() {
+  const c = makeCanvas(512, 160), ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 512, 160);
+  for (let i = 0; i < 46; i++) {
+    const x = Math.random() * 512;
+    const w = 8 + Math.random() * 34;
+    const h = 60 + Math.random() * 100;
+    const g = ctx.createLinearGradient(0, 160 - h, 0, 160);
+    const hue = 150 + Math.random() * 70;
+    g.addColorStop(0, `hsla(${hue}, 90%, 70%, 0)`);
+    g.addColorStop(0.35, `hsla(${hue}, 95%, 62%, ${0.18 + Math.random() * 0.2})`);
+    g.addColorStop(0.8, `hsla(${hue + 30}, 90%, 60%, ${0.08 + Math.random() * 0.12})`);
+    g.addColorStop(1, `hsla(${hue + 60}, 90%, 55%, 0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 160 - h, w, h);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
 function waterNormal() {
   const c = makeCanvas(256, 256), ctx = c.getContext('2d');
   const img = ctx.createImageData(256, 256);
@@ -168,18 +222,30 @@ class Building {
   build(opts) {
     const { width: w, depth: d, height: h, style } = opts;
     const city = this.city;
-    const tex = city.windowTextures[Math.floor(Math.random() * city.windowTextures.length)];
-    const map = tex.map.clone(); const em = tex.emissive.clone();
-    map.needsUpdate = true; em.needsUpdate = true;
-    map.repeat.set(Math.max(1, w / 7), Math.max(2, h / 9));
-    em.repeat.copy(map.repeat);
-    const mat = new THREE.MeshStandardMaterial({
-      map, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: 0,
-      color: 0xffffff, roughness: style === 'glass' ? 0.26 : 0.72, metalness: style === 'glass' ? 0.42 : 0.08,
-      side: THREE.FrontSide,
-    });
+    const themed = style === 'temple' || style === 'ice';
+    let mat;
+    if (themed) {
+      const base = style === 'temple' ? city.templeMat : city.iceMat;
+      mat = base.clone();
+      mat.map = base.map.clone();
+      mat.map.needsUpdate = true;
+      mat.map.repeat.set(Math.max(1, w / 12), Math.max(1, h / 12));
+      if (style === 'temple') mat.color.offsetHSL((Math.random() - 0.5) * 0.03, 0, (Math.random() - 0.5) * 0.08);
+      this.themed = true;
+    } else {
+      const tex = city.windowTextures[Math.floor(Math.random() * city.windowTextures.length)];
+      const map = tex.map.clone(); const em = tex.emissive.clone();
+      map.needsUpdate = true; em.needsUpdate = true;
+      map.repeat.set(Math.max(1, w / 7), Math.max(2, h / 9));
+      em.repeat.copy(map.repeat);
+      mat = new THREE.MeshStandardMaterial({
+        map, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: 0,
+        color: 0xffffff, roughness: style === 'glass' ? 0.26 : 0.72, metalness: style === 'glass' ? 0.42 : 0.08,
+        side: THREE.FrontSide,
+      });
+      city.windowMaterials.push(mat);
+    }
     this.material = mat;
-    city.windowMaterials.push(mat);
     // plinth
     const plinthMat = city.concreteMat;
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 3, 2, d + 3), plinthMat);
@@ -215,35 +281,74 @@ class Building {
     this.roof.position.y = roofY;
     this.group.add(this.roof);
     const roofMat = city.darkConcreteMat;
-    const tank = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.13, w * 0.13, 4, 10), roofMat);
-    tank.position.set((Math.random() - 0.5) * w * 0.35, 2, (Math.random() - 0.5) * d * 0.35);
-    tank.castShadow = true; this.roof.add(tank);
-    const ac = new THREE.Mesh(new THREE.BoxGeometry(3, 2, 3), roofMat);
-    ac.position.set((Math.random() - 0.5) * w * 0.5, 1, (Math.random() - 0.5) * d * 0.5);
-    ac.castShadow = true; this.roof.add(ac);
-    if (Math.random() > 0.35) {
-      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 10 + Math.random() * 18, 5), city.metalMat);
-      ant.position.set((Math.random() - 0.5) * w * 0.4, 10, (Math.random() - 0.5) * d * 0.4);
-      ant.castShadow = true; this.roof.add(ant);
-      const light = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 5), city.redGlowMat);
-      light.position.copy(ant.position); light.position.y += ant.geometry.parameters.height / 2;
-      this.roof.add(light);
+    if (style === 'temple') {
+      // stepped stone crown crowned with a glowing shard
+      let tierW = w * 0.82, tierD = d * 0.82;
+      for (let t = 0; t < 3; t++) {
+        const tier = new THREE.Mesh(new THREE.BoxGeometry(tierW, 2.4, tierD), mat);
+        tier.position.y = 1.2 + t * 2.3;
+        tier.castShadow = true; tier.receiveShadow = true;
+        this.roof.add(tier);
+        tierW *= 0.72; tierD *= 0.72;
+      }
+      const shard = new THREE.Mesh(new THREE.ConeGeometry(1.3 + Math.random() * 1.4, 7 + Math.random() * 10, 5), city.crystalMat);
+      shard.position.y = 10;
+      shard.castShadow = true;
+      this.roof.add(shard);
+      this.crownShard = shard;
+    } else if (style === 'ice') {
+      // flat outpost roof: antenna mast, beacon and solar panels
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.35, 12 + Math.random() * 10, 6), city.metalMat);
+      mast.position.set((Math.random() - 0.5) * w * 0.35, 8, (Math.random() - 0.5) * d * 0.35);
+      mast.castShadow = true; this.roof.add(mast);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.7, 7, 5), city.crystalMat);
+      beacon.position.copy(mast.position); beacon.position.y += mast.geometry.parameters.height / 2 + 0.6;
+      this.roof.add(beacon);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(w * 0.4, 0.35, d * 0.24), city.metalMat);
+      panel.position.set(0, 0.4, 0);
+      panel.rotation.z = 0.22;
+      panel.castShadow = true; this.roof.add(panel);
+    } else {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.13, w * 0.13, 4, 10), roofMat);
+      tank.position.set((Math.random() - 0.5) * w * 0.35, 2, (Math.random() - 0.5) * d * 0.35);
+      tank.castShadow = true; this.roof.add(tank);
+      const ac = new THREE.Mesh(new THREE.BoxGeometry(3, 2, 3), roofMat);
+      ac.position.set((Math.random() - 0.5) * w * 0.5, 1, (Math.random() - 0.5) * d * 0.5);
+      ac.castShadow = true; this.roof.add(ac);
+      if (Math.random() > 0.35) {
+        const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 10 + Math.random() * 18, 5), city.metalMat);
+        ant.position.set((Math.random() - 0.5) * w * 0.4, 10, (Math.random() - 0.5) * d * 0.4);
+        ant.castShadow = true; this.roof.add(ant);
+        const light = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 5), city.redGlowMat);
+        light.position.copy(ant.position); light.position.y += ant.geometry.parameters.height / 2;
+        this.roof.add(light);
+      }
     }
-    // neon signs
-    if (style === 'commercial' || Math.random() > 0.55) {
-      const texts = ['九龍', 'HONG KONG', 'MONSTER', 'NIGHT MARKET', 'KAIJU', '九龙城', 'APEX', 'TITAN'];
-      const colors = ['#ff3b5c', '#ffb23b', '#3bffe8', '#ff5cf0', '#8dff5c'];
+    // neon signs / temple runes / outpost beacons
+    if (themed || style === 'commercial' || Math.random() > 0.55) {
+      const temple = style === 'temple';
+      const ice = style === 'ice';
+      const texts = temple
+        ? ['HOLLOW', 'PRIME', 'ANCIENT', 'TITAN', 'ECHO']
+        : ice
+          ? ['MONARCH', 'OUTPOST', 'SECTOR 7', 'ARCTIC', 'REACTOR']
+          : ['九龍', 'HONG KONG', 'MONSTER', 'NIGHT MARKET', 'KAIJU', '九龙城', 'APEX', 'TITAN'];
+      const colors = temple
+        ? ['#7dffb0', '#a8ffd8', '#5fe8c0', '#d8ffe8']
+        : ice
+          ? ['#8fd8ff', '#cfefff', '#6fb8e8', '#d8f4ff']
+          : ['#ff3b5c', '#ffb23b', '#3bffe8', '#ff5cf0', '#8dff5c'];
       const t = texts[Math.floor(Math.random() * texts.length)];
       const col = colors[Math.floor(Math.random() * colors.length)];
       const tex = neonTexture(t, col);
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 3), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(temple ? 16 : 12, temple ? 4 : 3), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
       sign.position.set((Math.random() - 0.5) * w * 0.5, 6 + Math.random() * Math.max(4, h * 0.5), d / 2 + 0.15);
       this.group.add(sign);
       this.neon = sign;
       this.neonBaseOpacity = 0.95;
     }
     // red aircraft warning light
-    if (h > 90) {
+    if (h > 90 && style !== 'temple' && style !== 'ice') {
       const wl = new THREE.Mesh(new THREE.SphereGeometry(0.8, 6, 5), city.redGlowMat);
       wl.position.set(0, 2 + h + 1.5, 0);
       this.group.add(wl);
@@ -671,6 +776,7 @@ export class City {
     this.settings = settings;
     this.effects = effects;
     this.audio = audio;
+    this.map = getMap('hongkong');
     this.group = new THREE.Group();
     scene.add(this.group);
     this.buildings = [];
@@ -680,6 +786,7 @@ export class City {
     this.windowMaterials = [];
     this.puddles = [];
     this.streetLights = [];
+    this.aurora = [];
     this.night = 0.5;
     this.destructionCount = 0;
     this.onDestruction = null;
@@ -691,17 +798,61 @@ export class City {
     this.asphaltTex = asphaltTexture();
     this.concreteTex = concreteTexture();
     this.materials();
+    this.buildWorld();
+    this.setNight(0.5);
+  }
+
+  setMap(map, rebuild = true) {
+    const next = typeof map === 'string' ? getMap(map) : (map || getMap('hongkong'));
+    const changed = !this.map || this.map.id !== next.id;
+    this.map = next;
+    if (rebuild && changed) this.reset();
+    return changed;
+  }
+
+  buildWorld() {
+    const theme = this.map.id;
+    this.applyMapPalette();
     this.buildGround();
     this.buildRoads();
     this.buildCity();
-    this.buildHarbor();
-    this.buildBridge();
+    if (theme === 'hollow') this.buildHollowWorld();
+    else if (theme === 'arctic') this.buildArcticWorld();
+    else {
+      this.buildHarbor();
+      this.buildBridge();
+    }
     this.buildMountains();
     this.buildPlaza();
     this.spawnTraffic();
     this.spawnCrowd();
     this.spawnProps();
-    this.setNight(0.5);
+  }
+
+  applyMapPalette() {
+    const theme = this.map.id;
+    const hollow = theme === 'hollow';
+    const arctic = theme === 'arctic';
+    this.asphaltMat.color.setHex(hollow ? 0x45513a : arctic ? 0xc7dde7 : (this.wet ? 0x8a8a8a : 0x9a9a9a));
+    this.asphaltMat.roughness = this.wet ? 0.32 : arctic ? 0.78 : 0.92;
+    this.asphaltMat.metalness = this.wet ? 0.35 : 0.05;
+    this.concreteMat.color.setHex(hollow ? 0x77745e : arctic ? 0xb9ced9 : 0xa8a8a4);
+    this.concreteMat.roughness = this.wet ? 0.55 : arctic ? 0.6 : 0.9;
+    this.darkConcreteMat.color.setHex(hollow ? 0x3f4032 : arctic ? 0x7c94a2 : 0x5e5d58);
+    this.leafMat.color.setHex(hollow ? 0x2f7a48 : arctic ? 0x4f7a68 : 0x2e4d2a);
+    this.barkMat.color.setHex(hollow ? 0x3a2a1e : arctic ? 0x5a4a3e : 0x4a3426);
+    this.waterMat.color.setHex(hollow ? 0x0d4a3c : arctic ? 0x2b6c8a : 0x0a2532);
+    this.waterMat.roughness = this.wet ? 0.08 : arctic ? 0.06 : 0.14;
+    this.templeMat.color.setHex(hollow ? 0x9a8a5a : arctic ? 0xb8e0f0 : 0x9a9a8a);
+    this.iceMat.color.setHex(arctic ? 0xc8ecff : 0xa8d8e8);
+    this.iceMat.emissive.setHex(arctic ? 0x2a6a8a : 0x1d4a66);
+    this.iceMat.emissiveIntensity = arctic ? 0.42 : 0.24;
+    this.crystalMat.color.setHex(hollow ? 0x6dffb0 : arctic ? 0x9fe8ff : 0x7de8ff);
+    this.crystalMat.emissive.setHex(hollow ? 0x1fbf72 : arctic ? 0x2f9fd8 : 0x1f8fbf);
+    this.crystalMat.emissiveIntensity = hollow ? 0.9 : arctic ? 0.55 : 0.4;
+    this.boneMat.color.setHex(hollow ? 0xcbbf9a : 0xb8c8d0);
+    this.streetGlowMat.color.setHex(hollow ? 0x9dffcf : arctic ? 0xcfefff : 0xffd9a0);
+    this.lightConeMat.color.setHex(hollow ? 0x9dffcf : arctic ? 0xcfefff : 0xffd9a0);
   }
 
   materials() {
@@ -721,6 +872,17 @@ export class City {
     this.puddleMat = new THREE.MeshStandardMaterial({ color: 0x14242e, roughness: 0.08, metalness: 0.85, transparent: true, opacity: 0 });
     this.lineMat = new THREE.MeshBasicMaterial({ color: 0xd8d2bd, transparent: true, opacity: 0.55 });
     this.waterMat = new THREE.MeshStandardMaterial({ color: 0x0a2532, roughness: 0.14, metalness: 0.72, bumpMap: waterNormal(), bumpScale: 0.8 });
+    this.templeMat = new THREE.MeshStandardMaterial({ map: this.concreteTex, color: 0x9a8f6a, roughness: 0.94, metalness: 0.02 });
+    this.iceMat = new THREE.MeshStandardMaterial({ map: this.concreteTex, color: 0xc8ecff, emissive: 0x1d4a66, emissiveIntensity: 0.32, roughness: 0.2, metalness: 0.22, transparent: true, opacity: 0.94 });
+    this.crystalMat = new THREE.MeshStandardMaterial({ color: 0x7de8ff, emissive: 0x1f8fbf, emissiveIntensity: 0.6, roughness: 0.16, metalness: 0.35, transparent: true, opacity: 0.9 });
+    this.boneMat = new THREE.MeshStandardMaterial({ color: 0xcbbf9a, roughness: 0.82, metalness: 0.02 });
+    this.wet = false;
+    this.sharedMaterials = new Set([
+      this.asphaltMat, this.concreteMat, this.darkConcreteMat, this.metalMat, this.vehicleDarkMat,
+      this.barkMat, this.leafMat, this.barrierMat, this.yellowMat, this.greenMat, this.redGlowMat,
+      this.streetGlowMat, this.lightConeMat, this.puddleMat, this.lineMat, this.waterMat,
+      this.templeMat, this.iceMat, this.crystalMat, this.boneMat,
+    ]);
   }
 
   buildGround() {
@@ -731,11 +893,14 @@ export class City {
     this.group.add(ground);
     this.ground = ground;
     // outer terrain
-    const outer = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ color: 0x20262a, roughness: 0.95 }));
+    const theme = this.map.id;
+    const outerColor = theme === 'hollow' ? 0x1c2a20 : theme === 'arctic' ? 0x8fb4c4 : 0x20262a;
+    const outer = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ color: outerColor, roughness: 0.95 }));
     outer.rotation.x = -Math.PI / 2;
     outer.position.y = -0.12;
     outer.receiveShadow = true;
     this.group.add(outer);
+    this.outerGround = outer;
   }
 
   buildRoads() {
@@ -790,6 +955,9 @@ export class City {
 
   buildCity() {
     const centers = [-129, -43, 43, 129];
+    const theme = this.map.id;
+    const hollow = theme === 'hollow';
+    const arctic = theme === 'arctic';
     // Keep a broad north-south battle avenue open through the central blocks so
     // the chase camera always has a clean line of sight to the titans.
     const inArena = (x, z) => Math.abs(x) < 66 && z > -122 && z < 232;
@@ -798,14 +966,15 @@ export class City {
         const central = Math.abs(bx) <= 43 && Math.abs(bz) <= 43;
         if (central) continue;
         // sidewalk slab
-        const slab = new THREE.Mesh(new THREE.BoxGeometry(64, 0.35, 64), this.concreteMat);
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(64, 0.35, 64), hollow ? this.templeMat : this.concreteMat);
         slab.position.set(bx, 0.17, bz);
         slab.receiveShadow = true;
         this.group.add(slab);
-        const lots = 2 + Math.floor(rnd() * 2);
+        const lots = hollow ? 1 + Math.floor(rnd() * 2) : 2 + Math.floor(rnd() * 2);
         const placed = [];
         for (let k = 0; k < lots; k++) {
-          let w = 18 + rnd() * 16, d = 18 + rnd() * 16;
+          let w = (hollow ? 24 : 18) + rnd() * (hollow ? 22 : 16);
+          let d = (hollow ? 24 : 18) + rnd() * (hollow ? 22 : 16);
           let lx = bx + (rnd() - 0.5) * (58 - w);
           let lz = bz + (rnd() - 0.5) * (58 - d);
           if (inArena(lx, lz)) continue;
@@ -818,11 +987,15 @@ export class City {
           if (placed.some(p => Math.abs(p.x - lx) < (p.w + w) / 2 + 2 && Math.abs(p.z - lz) < (p.d + d) / 2 + 2)) continue;
           placed.push({ x: lx, z: lz, w, d });
           const dist = Math.hypot(lx, lz);
-          const heightBase = dist < 130 ? 110 : dist < 200 ? 80 : 55;
-          const height = heightBase + rnd() * 120 - 20;
-          const sections = 4 + Math.floor(rnd() * 5);
+          const heightBase = hollow
+            ? (dist < 130 ? 40 : dist < 200 ? 32 : 24)
+            : arctic
+              ? (dist < 130 ? 92 : dist < 200 ? 70 : 48)
+              : (dist < 130 ? 110 : dist < 200 ? 80 : 55);
+          const height = heightBase + rnd() * (hollow ? 34 : arctic ? 90 : 120) - (hollow ? 8 : 20);
+          const sections = hollow ? 2 + Math.floor(rnd() * 3) : 4 + Math.floor(rnd() * 5);
           const hp = 180 + height * 1.8;
-          const style = rnd() > 0.55 ? 'glass' : rnd() > 0.4 ? 'commercial' : 'apartment';
+          const style = hollow ? 'temple' : arctic ? 'ice' : rnd() > 0.55 ? 'glass' : rnd() > 0.4 ? 'commercial' : 'apartment';
           this.buildings.push(new Building(this, lx, lz, { width: w, depth: d, height: Math.max(35, height), sections, hp, style }));
         }
       }
@@ -835,12 +1008,174 @@ export class City {
       if (Math.abs(x) < 220 && Math.abs(z) < 220) continue;
       if (Math.abs(x) < 90 && z > 120) continue; // keep the battle-camera avenue clear
       const w = 20 + rnd() * 25, d = 20 + rnd() * 25;
-      const h = 30 + rnd() * 85;
-      this.buildings.push(new Building(this, x, z, { width: w, depth: d, height: h, sections: 3 + Math.floor(rnd() * 3), hp: 130 + h * 1.4, style: 'apartment' }));
+      const h = hollow ? 18 + rnd() * 24 : 30 + rnd() * 85;
+      this.buildings.push(new Building(this, x, z, { width: w, depth: d, height: h, sections: hollow ? 2 : 3 + Math.floor(rnd() * 3), hp: 130 + h * 1.4, style: hollow ? 'temple' : arctic ? 'ice' : 'apartment' }));
     }
-    // a few mega towers
+    // a few mega towers / landmarks
     for (const [x, z, w, d, h] of [[-155, 155, 30, 30, 230], [155, -155, 28, 28, 210], [-160, -160, 26, 26, 190]]) {
-      this.buildings.push(new Building(this, x, z, { width: w, depth: d, height: h, sections: 9, hp: 520, style: 'glass' }));
+      this.buildings.push(new Building(this, x, z, { width: w, depth: d, height: hollow ? h * 0.28 : arctic ? h * 0.8 : h, sections: hollow ? 4 : 9, hp: 520, style: hollow ? 'temple' : arctic ? 'ice' : 'glass' }));
+    }
+    if (hollow) this.buildHollowLandmarks();
+    if (arctic) this.buildArcticLandmarks();
+  }
+
+  buildHollowLandmarks() {
+    const rnd2 = (() => { let s = 9871; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })();
+    // colossal crystal spires framing the arena
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * TAU + 0.3;
+      const r = 210 + rnd2() * 120;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const h = 70 + rnd2() * 150;
+      const spire = grp(this.group, x, 0, z);
+      for (let k = 0; k < 4; k++) {
+        const ch = h * (0.45 + rnd2() * 0.55);
+        addCrystal(spire, this.crystalMat, (rnd2() - 0.5) * 16, 0, (rnd2() - 0.5) * 16, 2.5 + rnd2() * 5, ch, rnd2() * 0.4 - 0.2);
+      }
+      const glow = new THREE.PointLight(0x6dffb0, 2.2, 180, 2);
+      glow.position.set(x, h * 0.55, z);
+      this.group.add(glow);
+    }
+    // titan skeleton ribs
+    const bone = this.boneMat;
+    for (let i = 0; i < 7; i++) {
+      const x = -360 + i * 22;
+      const h = 34 + Math.sin(i * 0.8) * 22;
+      const rib = add(this.group, new THREE.TorusGeometry(h * 0.8, 1.6, 6, 16, Math.PI * 0.9), bone, x, 2, 300, 0, 0, 0);
+      rib.rotation.z = Math.PI * 0.05;
+    }
+    // giant skull
+    const skull = grp(this.group, 340, 8, 320);
+    ellipsoid(skull, bone, 0, 0, 0, 22, 16, 28, 14, 10);
+    for (const s of [-1, 1]) add(skull, cone(3, 10, 5), bone, s * 12, 6, -14, -0.4, 0, s * 0.3);
+  }
+
+  buildArcticLandmarks() {
+    const rnd2 = (() => { let s = 4211; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })();
+    // research outpost with radar dishes and floodlights
+    for (let i = 0; i < 4; i++) {
+      const x = -240 + i * 70, z = 300;
+      const base = grp(this.group, x, 0, z);
+      add(base, box(26, 10, 20), this.darkConcreteMat, 0, 5, 0);
+      add(base, box(20, 8, 14), this.iceMat, 0, 14, 0);
+      const dish = grp(base, 0, 22, 0, -0.6, 0, 0);
+      add(dish, cyl(0.6, 2.2, 2.4, 8), this.metalMat, 0, 0, 0);
+      add(dish, new THREE.SphereGeometry(7, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.45), this.metalMat, 0, 3.4, 0, 0, 0, 0);
+      const beacon = new THREE.PointLight(0x9fe8ff, 2.4, 140, 2);
+      beacon.position.set(x, 26, z);
+      this.group.add(beacon);
+    }
+    // ice wall / shelf chunks
+    for (let i = 0; i < 22; i++) {
+      const a = rnd2() * TAU;
+      const r = 260 + rnd2() * 200;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const h = 8 + rnd2() * 34;
+      const chunk = add(this.group, new THREE.ConeGeometry(8 + rnd2() * 16, h, 5 + Math.floor(rnd2() * 3)), this.iceMat, x, h / 2, z, (rnd2() - 0.5) * 0.3, rnd2() * TAU, (rnd2() - 0.5) * 0.3);
+      chunk.castShadow = true;
+    }
+    // aurora pillars (glowing vertical crystals)
+    for (let i = 0; i < 6; i++) {
+      const x = -180 + i * 72, z = -330;
+      const p = new THREE.PointLight(0x7de8ff, 1.8, 200, 2);
+      p.position.set(x, 40, z);
+      this.group.add(p);
+      add(this.group, cone(3, 60, 6), this.crystalMat, x, 30, z);
+    }
+    // drifting aurora curtains
+    const tex = auroraTexture();
+    this.aurora = [];
+    for (let i = 0; i < 4; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false,
+      });
+      const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(2200, 460), mat);
+      ribbon.position.set(-260 + i * 180, 330 + i * 42, -880 - i * 55);
+      ribbon.rotation.z = (i - 1.5) * 0.07;
+      ribbon.renderOrder = -1;
+      this.group.add(ribbon);
+      this.aurora.push(ribbon);
+    }
+  }
+
+  buildHollowWorld() {
+    // luminous primordial river
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(760, 2000), this.waterMat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(520, 0.06, 0);
+    water.receiveShadow = true;
+    this.group.add(water);
+    this.water = water;
+    // giant root arches along the bank
+    for (let i = 0; i < 9; i++) {
+      const z = -320 + i * 80;
+      const root = add(this.group, new THREE.TorusGeometry(28 + (i % 3) * 9, 4.2, 6, 14, Math.PI), this.barkMat, 300, 2, z, 0, Math.PI / 2, 0);
+      root.castShadow = true;
+    }
+    // crystal clusters
+    for (let i = 0; i < 24; i++) {
+      const a = rnd() * TAU;
+      const r = 150 + rnd() * 260;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const cluster = grp(this.group, x, 0, z);
+      const n = 2 + Math.floor(rnd() * 4);
+      for (let k = 0; k < n; k++) {
+        addCrystal(cluster, this.crystalMat, (rnd() - 0.5) * 10, 0, (rnd() - 0.5) * 10, 1.4 + rnd() * 3.2, 8 + rnd() * 26, (rnd() - 0.5) * 0.5);
+      }
+    }
+    // drifting bioluminescent spores
+    const count = 320;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 760;
+      positions[i * 3 + 1] = 4 + Math.random() * 190;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 760;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({ color: 0x7dffb0, size: 2.1, transparent: true, opacity: 0.72, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+    this.spores = new THREE.Points(geo, mat);
+    this.spores.frustumCulled = false;
+    this.group.add(this.spores);
+  }
+
+  buildArcticWorld() {
+    // frozen sea
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(1600, 2000), this.waterMat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(980, 0.04, 0);
+    water.receiveShadow = true;
+    this.group.add(water);
+    this.water = water;
+    // shattered ice shelf
+    for (let i = 0; i < 26; i++) {
+      const x = 260 + Math.random() * 240;
+      const z = -340 + Math.random() * 680;
+      const w = 24 + Math.random() * 70;
+      const d = 24 + Math.random() * 70;
+      const shelf = add(this.group, box(w, 2 + Math.random() * 4, d), this.iceMat, x, 0.6, z, 0, Math.random() * TAU, 0);
+      shelf.castShadow = true;
+      shelf.receiveShadow = true;
+    }
+    // snow drifts
+    for (let i = 0; i < 44; i++) {
+      const a = Math.random() * TAU;
+      const r = 140 + Math.random() * 320;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const drift = add(this.group, new THREE.SphereGeometry(1, 10, 6), this.iceMat, x, 0.2, z, 0, Math.random() * TAU, 0);
+      drift.scale.set(10 + Math.random() * 22, 1.5 + Math.random() * 4, 8 + Math.random() * 20);
+      drift.castShadow = true;
+      drift.receiveShadow = true;
+    }
+    // ice crystal clusters
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * TAU;
+      const r = 170 + Math.random() * 240;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const cluster = grp(this.group, x, 0, z);
+      const n = 2 + Math.floor(Math.random() * 4);
+      for (let k = 0; k < n; k++) addCrystal(cluster, this.crystalMat, (Math.random() - 0.5) * 9, 0, (Math.random() - 0.5) * 9, 1.2 + Math.random() * 2.6, 7 + Math.random() * 22, (Math.random() - 0.5) * 0.6);
     }
   }
 
@@ -931,7 +1266,11 @@ export class City {
   }
 
   buildMountains() {
-    const mat = new THREE.MeshBasicMaterial({ color: 0x252e35, fog: false });
+    const theme = this.map.id;
+    const mat = new THREE.MeshBasicMaterial({
+      color: theme === 'hollow' ? 0x2a3b2a : theme === 'arctic' ? 0xa8ccdc : 0x252e35,
+      fog: false,
+    });
     for (let i = 0; i < 16; i++) {
       const a = -Math.PI * 0.9 + (i / 15) * Math.PI * 1.1;
       const r = 800 + rnd() * 450;
@@ -955,20 +1294,56 @@ export class City {
     plaza.position.set(0, 0.15, 0);
     plaza.receiveShadow = true;
     this.group.add(plaza);
-    // broken monument
-    const mon = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(8, 10, 3, 8), this.darkConcreteMat);
-    base.position.y = 1.5; mon.add(base);
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(2, 2.8, 20, 8), this.concreteMat);
-    col.position.y = 12; col.rotation.z = 0.12; mon.add(col);
-    const top = new THREE.Mesh(new THREE.IcosahedronGeometry(3, 0), this.darkConcreteMat);
-    top.position.set(-1.5, 23, 0); mon.add(top);
-    mon.position.set(0, 0, -20);
-    this.group.add(mon);
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * TAU;
-      this.props.push(new StreetProp(this, 'tree', Math.cos(a) * 48, Math.sin(a) * 48));
-      if (i % 3 === 0) this.props.push(new StreetProp(this, 'bench', Math.cos(a) * 38, Math.sin(a) * 38));
+    const theme = this.map.id;
+    if (theme === 'hollow') {
+      // ancient titan altar
+      const mon = grp(this.group, 0, 0, -20);
+      add(mon, new THREE.CylinderGeometry(12, 15, 4, 8), this.darkConcreteMat, 0, 2, 0);
+      add(mon, new THREE.CylinderGeometry(5, 8, 10, 6), this.templeMat, 0, 9, 0);
+      const crystal = add(mon, new THREE.ConeGeometry(4.2, 34, 6), this.crystalMat, 0, 30, 0);
+      crystal.castShadow = true;
+      const light = new THREE.PointLight(0x7dffb0, 4.5, 240, 2);
+      light.position.set(0, 34, -20);
+      this.group.add(light);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU;
+        const pillar = grp(this.group, Math.cos(a) * 54, 0, Math.sin(a) * 54);
+        add(pillar, new THREE.CylinderGeometry(2.2, 3.2, 18 + (i % 3) * 5, 6), this.templeMat, 0, 9, 0, 0, a, 0.04);
+      }
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * TAU;
+        this.props.push(new StreetProp(this, 'tree', Math.cos(a) * 46, Math.sin(a) * 46));
+      }
+    } else if (theme === 'arctic') {
+      // research platform and beacon mast
+      const mon = grp(this.group, 0, 0, -20);
+      add(mon, new THREE.CylinderGeometry(14, 16, 3, 8), this.darkConcreteMat, 0, 1.5, 0);
+      add(mon, box(20, 9, 14), this.iceMat, 0, 7, 0);
+      add(mon, cyl(0.5, 0.9, 26, 6), this.metalMat, 0, 24, 0);
+      add(mon, new THREE.SphereGeometry(1.4, 8, 6), this.crystalMat, 0, 37, 0);
+      const light = new THREE.PointLight(0x9fe8ff, 3.4, 220, 2);
+      light.position.set(0, 38, -20);
+      this.group.add(light);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU;
+        this.props.push(new StreetProp(this, 'bench', Math.cos(a) * 38, Math.sin(a) * 38));
+      }
+    } else {
+      // broken monument
+      const mon = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(8, 10, 3, 8), this.darkConcreteMat);
+      base.position.y = 1.5; mon.add(base);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(2, 2.8, 20, 8), this.concreteMat);
+      col.position.y = 12; col.rotation.z = 0.12; mon.add(col);
+      const top = new THREE.Mesh(new THREE.IcosahedronGeometry(3, 0), this.darkConcreteMat);
+      top.position.set(-1.5, 23, 0); mon.add(top);
+      mon.position.set(0, 0, -20);
+      this.group.add(mon);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * TAU;
+        this.props.push(new StreetProp(this, 'tree', Math.cos(a) * 48, Math.sin(a) * 48));
+        if (i % 3 === 0) this.props.push(new StreetProp(this, 'bench', Math.cos(a) * 38, Math.sin(a) * 38));
+      }
     }
     // puddles
     for (let i = 0; i < 16; i++) {
@@ -984,7 +1359,8 @@ export class City {
   spawnTraffic() {
     const roads = [-172, -86, 0, 86, 172];
     const colors = ['car', 'car', 'car', 'truck', 'bus'];
-    for (let i = 0; i < 22; i++) {
+    const count = this.map.id === 'hollow' ? 0 : this.map.id === 'arctic' ? 10 : 22;
+    for (let i = 0; i < count; i++) {
       const axis = Math.random() > 0.5 ? 'x' : 'z';
       const road = roads[Math.floor(Math.random() * roads.length)];
       const dir = Math.random() > 0.5 ? 1 : -1;
@@ -995,7 +1371,9 @@ export class City {
   }
 
   spawnCrowd() {
-    for (let i = 0; i < 40; i++) {
+    const theme = this.map.id;
+    const count = theme === 'hollow' ? 14 : theme === 'arctic' ? 24 : 40;
+    for (let i = 0; i < count; i++) {
       let x = (Math.random() - 0.5) * 360;
       let z = (Math.random() - 0.5) * 360;
       if (Math.abs(x) < 20 || Math.abs(z) < 20) x += 30;
@@ -1004,14 +1382,24 @@ export class City {
   }
 
   spawnProps() {
+    const theme = this.map.id;
+    if (theme === 'hollow') {
+      for (let i = 0; i < 14; i++) {
+        const a = Math.random() * TAU;
+        const r = 120 + Math.random() * 180;
+        this.props.push(new StreetProp(this, 'tree', Math.cos(a) * r, Math.sin(a) * r));
+      }
+      return;
+    }
     const roads = [-172, -86, 0, 86, 172];
     for (const x of roads) {
       for (const z of roads) {
-        if (Math.random() > 0.35) this.props.push(new StreetProp(this, 'streetlight', x + 14, z + 14));
+        if (Math.random() > (theme === 'arctic' ? 0.55 : 0.35)) this.props.push(new StreetProp(this, 'streetlight', x + 14, z + 14));
         if (Math.random() > 0.7) this.props.push(new StreetProp(this, 'barrier', x - 12, z + 8));
       }
     }
-    for (let i = 0; i < 14; i++) {
+    const dumps = theme === 'arctic' ? 6 : 14;
+    for (let i = 0; i < dumps; i++) {
       this.props.push(new StreetProp(this, 'dumpster', (Math.random() - 0.5) * 300, (Math.random() - 0.5) * 300));
     }
   }
@@ -1027,12 +1415,9 @@ export class City {
 
   setWetness(wet) {
     this.wet = wet;
-    this.asphaltMat.roughness = wet ? 0.32 : 0.92;
-    this.asphaltMat.metalness = wet ? 0.35 : 0.05;
-    this.asphaltMat.color.setHex(wet ? 0x8a8a8a : 0x9a9a9a);
-    this.concreteMat.roughness = wet ? 0.55 : 0.9;
+    this.applyMapPalette();
     for (const p of this.puddles) p.material.opacity = wet ? 0.62 : 0;
-    if (this.water) this.water.material.roughness = wet ? 0.08 : 0.14;
+    if (this.water) this.water.material.roughness = wet ? 0.08 : this.map.id === 'arctic' ? 0.06 : 0.14;
   }
 
   setFog(color, density) {
@@ -1117,8 +1502,20 @@ export class City {
       const t = performance.now() * 0.00005;
       this.waterMat.bumpMap.offset.set(t * 0.4, t);
     }
+    if (this.spores) {
+      this.spores.rotation.y += dt * 0.008;
+      this.spores.position.y = Math.sin(performance.now() * 0.0002) * 2;
+    }
+    if (this.aurora.length) {
+      const now = performance.now() * 0.001;
+      this.aurora.forEach((r, i) => {
+        r.material.opacity = 0.26 + Math.sin(now * 0.28 + i * 1.7) * 0.12;
+        r.position.x += Math.sin(now * 0.12 + i) * dt * 2.4;
+      });
+    }
     // keep NPC / traffic simulation bounded
-    if (this.pedestrians.length < 24) this.spawnCrowd();
+    const crowdFloor = this.map.id === 'hollow' ? 10 : this.map.id === 'arctic' ? 18 : 24;
+    if (this.pedestrians.length < crowdFloor) this.spawnCrowd();
   }
 
   spawnVehicle(type = 'car', pos = null) {
@@ -1162,18 +1559,12 @@ export class City {
     this.windowMaterials = [];
     this.puddles = [];
     this.destructionCount = 0;
+    this.spores = null;
+    this.water = null;
+    this.aurora = [];
     this.group = new THREE.Group();
     this.scene.add(this.group);
-    this.buildGround();
-    this.buildRoads();
-    this.buildCity();
-    this.buildHarbor();
-    this.buildBridge();
-    this.buildMountains();
-    this.buildPlaza();
-    this.spawnTraffic();
-    this.spawnCrowd();
-    this.spawnProps();
+    this.buildWorld();
     this.setNight(this.night);
     this.setWetness(this.wet);
   }
