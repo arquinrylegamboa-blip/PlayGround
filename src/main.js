@@ -41,7 +41,7 @@ let attractTime = 0;
 function startAttract() {
   const ids = MonsterData.map((m) => m.id);
   // Bias the menu backdrop toward iconic, large silhouettes.
-  const heroIds = ['godzilla2019', 'godzilla2021', 'godzillaEvolved', 'godzillaInHell', 'kong2021', 'ghidorah', 'mechagodzilla'];
+  const heroIds = ['godzilla2019', 'godzilla2021', 'godzillaEvolved', 'godzillaInHell', 'godzillaMinusZero', 'kong2021', 'ghidorah', 'mechagodzilla'];
   const playerId = heroIds[Math.floor(Math.random() * heroIds.length)];
   let enemyId = ids[Math.floor(Math.random() * ids.length)];
   while (enemyId === playerId) enemyId = ids[Math.floor(Math.random() * ids.length)];

@@ -548,7 +548,8 @@ function buildGodzilla(def) {
   add(neck, cyl(0.55, 0.75, 1.25, 10), mats.skin, 0, 0.45, -0.12, -0.38, 0, 0);
   const headG = makeHead(neck, {
     mat: mats.skin, dark: mats.dark, eyeMat: mats.eye, teeth: mats.teeth, mouth: mats.mouth, claw: mats.claw,
-    x: 0, y: 1.18, z: -0.5, scale: 1.12, snout: B.head === 'evolved' ? 1.05 : B.head === 'hell' ? 1.08 : 1.18,
+    x: 0, y: 1.18, z: -0.5, scale: B.head === 'minus' ? 1.22 : 1.12,
+    snout: B.head === 'evolved' ? 1.05 : B.head === 'hell' ? 1.08 : B.head === 'minus' ? 1.24 : 1.18,
     crest: B.head === 'evolved' || B.head === 'hell', horns: B.head === 'hell' ? 1 : 0, glowMat: mats.plateHot,
   });
   rig.head = headG.head;
@@ -634,6 +635,37 @@ function buildGodzilla(def) {
       add(headG.head, cone(0.1, 0.8, 4), mats.plate, s * 0.36, 0.46, 0.16, -0.6, 0, s * 0.6);
       add(headG.head, cone(0.055, 0.46, 4), mats.plateHot, s * 0.34, 0.52, 0.14, -0.6, 0, s * 0.6);
     }
+  }
+
+  // Minus One / Minus Zero: regenerating scar tissue, exposed ribs and overgrown plates.
+  if (B.minus) {
+    const mr = seeded(def.id);
+    // raw, regrowing patches across the chest and flanks
+    for (let i = 0; i < 12; i++) {
+      const a = mr() * TAU;
+      const r = 0.35 + mr() * 0.75;
+      ellipsoid(torso, mats.mouth,
+        Math.cos(a) * r * bulk, 0.45 + mr() * 1.65, -1.0 - mr() * 0.06,
+        0.08 + mr() * 0.15, 0.05 + mr() * 0.09, 0.035, 6, 5);
+    }
+    // old scars and exposed ribs
+    for (let i = 0; i < 6; i++) {
+      add(torso, box(0.04, 0.3 + mr() * 0.5, 0.05), mats.scar,
+        (mr() - 0.5) * 1.6 * bulk, 0.7 + mr() * 1.4, -1.06, 0, 0, (mr() - 0.5) * 0.9);
+    }
+    // jagged shoulder and neck spines
+    for (const s of [-1, 1]) {
+      add(torso, cone(0.13, 0.72, 4), mats.plate, s * 1.2 * bulk, 2.28, 0.3, -0.25, 0, s * 0.45);
+      add(neck, cone(0.11, 0.52, 4), mats.plate, s * 0.34, 0.88, 0.32, -0.4, 0, s * 0.4);
+    }
+    // pale heat veins inside the largest dorsal plates
+    for (const [x, y, z, s] of platePositions) {
+      if (s < 0.8) continue;
+      add(torso, box(0.05, 0.95 * s * plateScale, 0.05), mats.plateHot, x, y + 0.08, z + 0.08, -0.28, 0, 0);
+    }
+    // extra jagged teeth
+    addTeeth(headG.jaw, mats.teeth, 3, 0.1, -1.0, 0.45, 0.05, true);
+    addTeeth(headG.head, mats.teeth, 3, -0.22, -1.02, 0.45, 0.05, false);
   }
 
   // atomic glow in chest / mouth

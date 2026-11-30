@@ -284,6 +284,9 @@ export class Monster {
     if (this.state.block) this.stamina = Math.max(0, this.stamina - dt * 9);
     this.balance = Math.min(this.maxBalance, this.balance + dt * (this.state.ragdoll ? 0 : 9));
     this.statusUpdate(dt);
+    if (this.def.build?.regen && !this.state.ragdoll && !this.state.grabbed) {
+      this.hp = Math.min(this.maxHp, this.hp + this.def.build.regen * dt);
+    }
 
     if (this.state.grabbed) {
       this.followGrab(dt);
