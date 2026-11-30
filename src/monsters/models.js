@@ -548,7 +548,8 @@ function buildGodzilla(def) {
   add(neck, cyl(0.55, 0.75, 1.25, 10), mats.skin, 0, 0.45, -0.12, -0.38, 0, 0);
   const headG = makeHead(neck, {
     mat: mats.skin, dark: mats.dark, eyeMat: mats.eye, teeth: mats.teeth, mouth: mats.mouth, claw: mats.claw,
-    x: 0, y: 1.18, z: -0.5, scale: 1.12, snout: B.head === 'evolved' ? 1.05 : 1.18, crest: B.head === 'evolved', horns: 0, glowMat: mats.plateHot,
+    x: 0, y: 1.18, z: -0.5, scale: 1.12, snout: B.head === 'evolved' ? 1.05 : B.head === 'hell' ? 1.08 : 1.18,
+    crest: B.head === 'evolved' || B.head === 'hell', horns: B.head === 'hell' ? 1 : 0, glowMat: mats.plateHot,
   });
   rig.head = headG.head;
   rig.jaw = headG.jaw;
@@ -591,14 +592,54 @@ function buildGodzilla(def) {
     const plate = add(torso, cone(0.32 * s * plateScale, 1.5 * s * plateScale, 4), mats.plate, x, y, z, -0.28, 0, 0, 1, 1, 0.34);
     if (B.evolved) {
       add(plate, box(0.07, 1.1 * s, 0.5), mats.plateHot, 0, 0.2, 0.12, 0, 0, 0);
+    } else if (B.hell) {
+      add(plate, cone(0.1 * s * plateScale, 0.95 * s * plateScale, 4), mats.plateHot, 0, 0.16, 0.1, -0.28, 0, 0, 1, 1, 0.34);
     }
   }
   // neck / skull plates
   add(neck, cone(0.22 * plateScale, 0.9 * plateScale, 4), mats.plate, 0, 0.7, 0.4, -0.4, 0, 0, 1, 1, 0.3);
   add(neck, cone(0.17 * plateScale, 0.65 * plateScale, 4), mats.plate, 0, 0.25, 0.5, -0.4, 0, 0, 1, 1, 0.3);
 
+  // Hell-forged body: cracked basalt shell, molten fissures and an ember crown.
+  if (B.hell) {
+    const hr = seeded(def.id);
+    for (let i = 0; i < 12; i++) {
+      add(torso, box(0.045, 0.26 + hr() * 0.62, 0.045), mats.plateHot,
+        (hr() - 0.5) * 1.1, 0.2 + hr() * 1.35, -1.15, 0, 0, (hr() - 0.5) * 1.6);
+    }
+    for (let i = 0; i < 7; i++) {
+      const s = i % 2 ? 1 : -1;
+      add(torso, box(0.045, 0.3 + hr() * 0.55, 0.045), mats.plateHot,
+        s * (0.78 + hr() * 0.4), 1.7 + hr() * 0.7, -0.92, 0, 0, (hr() - 0.5) * 1.5);
+    }
+    for (let i = 0; i < 8; i++) {
+      add(pelvis, box(0.045, 0.22 + hr() * 0.42, 0.045), mats.plateHot,
+        (hr() - 0.5) * 1.4, (hr() - 0.5) * 0.5, -1.0, 0, 0, (hr() - 0.5) * 1.7);
+    }
+    // molten seams down the limbs
+    for (const arm of [armL, armR]) {
+      add(arm.root, box(0.04, 0.8, 0.045), mats.plateHot, 0, -0.72, -0.4, 0, 0, 0.14);
+      add(arm.end, box(0.035, 0.34, 0.04), mats.plateHot, 0, -0.02, -0.2, 0, 0, 0.25);
+    }
+    for (const leg of [legL, legR]) {
+      add(leg.root, box(0.05, 1.15, 0.05), mats.plateHot, 0, -1.05, -0.56, 0, 0, 0.1);
+      add(leg.end, box(0.04, 0.42, 0.045), mats.plateHot, 0, -0.06, -0.5, 0, 0, -0.2);
+    }
+    // molten spine nodes between the dorsal plates
+    for (let i = 0; i < 6; i++) {
+      add(torso, sphere(0.11, 6, 5), mats.plateHot, 0, 0.35 + i * 0.45, 1.0, 0, 0, 0, 1, 1.7, 0.55);
+    }
+    // jagged infernal crown
+    for (const s of [-1, 1]) {
+      add(headG.head, cone(0.1, 0.8, 4), mats.plate, s * 0.36, 0.46, 0.16, -0.6, 0, s * 0.6);
+      add(headG.head, cone(0.055, 0.46, 4), mats.plateHot, s * 0.34, 0.52, 0.14, -0.6, 0, s * 0.6);
+    }
+  }
+
   // atomic glow in chest / mouth
-  rig.chestGlow = add(torso, sphere(0.42, 10, 8), mats.plateHot, 0, 1.15, -0.94, 0, 0, 0, 1, 1.4, 0.3);
+  const chestZ = B.hell ? -1.2 : -0.94;
+  const chestScale = B.hell ? 1.35 : 1;
+  rig.chestGlow = add(torso, sphere(0.42, 10, 8), mats.plateHot, 0, 1.15, chestZ, 0, 0, 0, chestScale, 1.4 * chestScale, 0.3 * chestScale);
   rig.mouthGlow = add(headG.jaw, sphere(0.16, 8, 6), mats.plateHot, 0, 0.06, -0.72, 0, 0, 0, 1, 0.6, 1.2);
   rig.mouthGlow.visible = false;
   rig.glowParts = [rig.chestGlow, rig.mouthGlow];
