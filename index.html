@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0d1712" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%230d1712'/%3E%3Cpath d='M42 15a19 19 0 1 0 7 28A16 16 0 0 1 42 15Z' fill='%23f4c35b'/%3E%3C/svg%3E" />
+  <title>Moonfield — Farm by Sun, Defend by Moon</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <div class="night-sky" aria-hidden="true">
+      <span class="star s1"></span><span class="star s2"></span><span class="star s3"></span>
+      <span class="star s4"></span><span class="star s5"></span><span class="star s6"></span>
+      <span class="moon-glow"></span>
+    </div>
+
+    <main class="game-wrap">
+      <div class="game-frame" id="game-frame">
+        <canvas id="game" aria-label="Moonfield game world"></canvas>
+
+        <!-- Top HUD -->
+        <header class="hud" id="hud">
+          <div class="hud-left">
+            <div class="day-chip" id="day-chip">
+              <span class="day-icon" id="phase-icon">☀</span>
+              <span class="day-copy">
+                <strong id="day-label">Day 1</strong>
+                <small id="phase-label">Morning</small>
+              </span>
+            </div>
+            <div class="timer-wrap" id="timer-wrap">
+              <div class="timer-track"><i id="day-progress"></i></div>
+              <span id="time-label">60s</span>
+            </div>
+          </div>
+
+          <div class="hud-center">
+            <div class="pill coins-pill" title="Coins">
+              <span class="coin-icon">●</span>
+              <b id="coin-value">32</b>
+            </div>
+            <div class="pill hearts-pill" title="Farmhouse health">
+              <span class="heart-icon">♥</span>
+              <b id="hp-value">10</b>
+            </div>
+            <div class="pill night-pill hidden" id="wave-pill">
+              <span class="wave-icon">☾</span>
+              <b id="wave-label">Wave 1 / 2</b>
+            </div>
+          </div>
+
+          <div class="hud-right">
+            <button class="icon-btn" id="sound-btn" title="Toggle sound" aria-label="Toggle sound">♪</button>
+            <button class="icon-btn" id="pause-btn" title="Pause" aria-label="Pause">❚❚</button>
+            <button class="dusk-btn" id="dusk-btn" title="End the day and start the night">Ring Dusk Bell</button>
+          </div>
+        </header>
+
+        <div class="canvas-banner" id="canvas-banner" aria-live="polite">
+          <strong id="banner-title"></strong>
+          <span id="banner-sub"></span>
+        </div>
+
+        <!-- Bottom toolbelt -->
+        <div class="toolbelt" id="toolbelt">
+          <div class="tool-group">
+            <span class="group-label">Seeds</span>
+            <button class="tool-card" data-tool="turnip" data-cost="5c" title="Turnip — 5 coins">
+              <span class="tool-icon turnip-icon"><i></i></span>
+              <span class="tool-copy"><b>Turnip</b><small>5c → 12c</small></span>
+              <kbd>1</kbd>
+            </button>
+            <button class="tool-card" data-tool="pumpkin" data-cost="12c" title="Pumpkin — 12 coins">
+              <span class="tool-icon pumpkin-icon"><i></i></span>
+              <span class="tool-copy"><b>Pumpkin</b><small>12c → 30c</small></span>
+              <kbd>2</kbd>
+            </button>
+            <button class="tool-card" data-tool="moonberry" data-cost="22c" title="Moonberry — 22 coins">
+              <span class="tool-icon berry-icon"><i></i></span>
+              <span class="tool-copy"><b>Moonberry</b><small>22c → 60c</small></span>
+              <kbd>3</kbd>
+            </button>
+          </div>
+          <div class="tool-divider"></div>
+          <div class="tool-group">
+            <span class="group-label">Towers</span>
+            <button class="tool-card" data-tool="scarecrow" data-cost="22c" title="Scarecrow — 22 coins">
+              <span class="tool-icon scarecrow-icon"><i></i></span>
+              <span class="tool-copy"><b>Scarecrow</b><small>22c · rapid</small></span>
+              <kbd>4</kbd>
+            </button>
+            <button class="tool-card" data-tool="sunflower" data-cost="44c" title="Sunflower — 44 coins">
+              <span class="tool-icon sunflower-icon"><i></i></span>
+              <span class="tool-copy"><b>Sunflower</b><small>44c · heavy</small></span>
+              <kbd>5</kbd>
+            </button>
+            <button class="tool-card" data-tool="frost" data-cost="32c" title="Frostcap — 32 coins">
+              <span class="tool-icon frost-icon"><i></i></span>
+              <span class="tool-copy"><b>Frostcap</b><small>32c · slow</small></span>
+              <kbd>6</kbd>
+            </button>
+          </div>
+          <div class="tool-hint" id="tool-hint">Choose a seed, then click a soil plot.</div>
+        </div>
+
+        <!-- Mobile controls -->
+        <div class="mobile-controls" id="mobile-controls" aria-hidden="true">
+          <div class="dpad">
+            <button class="dpad-btn up" data-key="up" aria-label="Move up">▲</button>
+            <button class="dpad-btn left" data-key="left" aria-label="Move left">◀</button>
+            <button class="dpad-btn down" data-key="down" aria-label="Move down">▼</button>
+            <button class="dpad-btn right" data-key="right" aria-label="Move right">▶</button>
+          </div>
+          <button class="action-btn" id="action-btn" aria-label="Moonburst">☾<small>Burst</small></button>
+        </div>
+
+        <div class="hit-vignette" id="hit-vignette"></div>
+        <div class="dawn-flash" id="dawn-flash"></div>
+      </div>
+    </main>
+
+    <!-- Start screen -->
+    <section class="screen start-screen" id="start-screen">
+      <div class="start-glow"></div>
+      <div class="start-card">
+        <div class="eyebrow"><span>☀</span> A cozy farm &amp; tower defense <span>☾</span></div>
+        <h1>Moonfield</h1>
+        <p class="tagline">Farm by sun. Defend by moon.</p>
+        <p class="intro">Grow a little paradise by day, then protect it from the hungry dark. Build towers, harvest moonlight, and survive four nights to save the farm.</p>
+        <button class="primary-btn" id="start-btn" aria-label="Start game"><span>Start Farming</span><i>→</i></button>
+        <div class="start-features">
+          <div><b>☀</b><span><strong>Plant &amp; harvest</strong><small>Turnips, pumpkins, moonberries</small></span></div>
+          <div><b>☾</b><span><strong>Build &amp; defend</strong><small>Three tower types, four wild nights</small></span></div>
+          <div><b>✦</b><span><strong>Grow stronger</strong><small>Upgrade towers and ring the dawn</small></span></div>
+        </div>
+        <p class="controls-line"><kbd>WASD</kbd> move <span>·</span> <kbd>click</kbd> plant / build <span>·</span> <kbd>E</kbd> tend <span>·</span> <kbd>space</kbd> moonburst <span>·</span> <kbd>P</kbd> pause</p>
+      </div>
+      <div class="start-footer">Made for slow mornings and brave nights.</div>
+    </section>
+
+    <!-- Pause screen -->
+    <section class="screen pause-screen hidden" id="pause-screen">
+      <div class="modal-card">
+        <div class="eyebrow">The farm waits</div>
+        <h2>Paused</h2>
+        <p>Take a breath. The turnips aren't going anywhere.</p>
+        <button class="primary-btn" id="resume-btn"><span>Back to the farm</span><i>→</i></button>
+        <button class="ghost-btn" id="quit-btn">Return to title</button>
+        <div class="pause-tips">
+          <span><b>Tip</b> Towers can be upgraded by clicking them.</span>
+          <span><b>Tip</b> Moonburst clears space when the dark gets close.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- End screen -->
+    <section class="screen end-screen hidden" id="end-screen">
+      <div class="modal-card end-card">
+        <div class="end-emblem" id="end-emblem">☾</div>
+        <div class="eyebrow" id="end-eyebrow">The farm endures</div>
+        <h2 id="end-title">Dawn, at last</h2>
+        <p id="end-copy">The hollow things have gone back to the woods. Your little farm is safe.</p>
+        <div class="end-stats">
+          <div><b id="stat-crops">0</b><span>Crops harvested</span></div>
+          <div><b id="stat-kills">0</b><span>Night creatures</span></div>
+          <div><b id="stat-coins">0</b><span>Coins earned</span></div>
+          <div><b id="stat-nights">0</b><span>Nights survived</span></div>
+        </div>
+        <button class="primary-btn" id="restart-btn"><span>Farm Again</span><i>↻</i></button>
+      </div>
+    </section>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
