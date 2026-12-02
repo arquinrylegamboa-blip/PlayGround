@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090c0b" />
+  <meta name="description" content="MemeticBox — a fully playable voxel physics sandbox with destructible bodies, active balance, dismemberment, volumetric blood and total god-mode chaos." />
+  <title>MemeticBox — Voxel Physics Sandbox</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23090c0b'/%3E%3Crect x='5' y='5' width='10' height='10' fill='%23ff4f3c'/%3E%3Crect x='17' y='5' width='10' height='10' fill='%23ece8da'/%3E%3Crect x='5' y='17' width='10' height='10' fill='%23ece8da'/%3E%3Crect x='17' y='17' width='10' height='10' fill='%23575d55'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./src/style.css?v=2" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game" aria-label="MemeticBox game viewport"></canvas>
+    <div class="screen-grain"></div>
+    <div class="screen-vignette"></div>
+
+    <div id="boot">
+      <div class="boot-inner">
+        <div class="boot-mark"><span></span><span></span><span></span></div>
+        <h1>MEMETIC<span>BOX</span></h1>
+        <div class="boot-sub">VOLUMETRIC VOXEL COMBAT SIMULATION</div>
+        <div class="boot-bar"><i id="bootProgress"></i></div>
+        <div class="boot-status" id="bootStatus">GENERATING ANATOMY...</div>
+      </div>
+    </div>
+
+    <div id="hud" class="hud">
+      <header class="topbar">
+        <div class="brand-block">
+          <div class="brand-mark"><span></span><span></span><span></span><span></span></div>
+          <div>
+            <div class="brand-title">MEMETIC<span>BOX</span></div>
+            <div class="brand-tag">LIVE VOXEL ANATOMY / BUILD 0.9.7</div>
+          </div>
+        </div>
+
+        <div class="mode-wrap">
+          <div class="mode-tabs" id="modeTabs">
+            <button class="active" data-mode="sandbox"><b>01</b> SANDBOX</button>
+            <button data-mode="waves"><b>02</b> WAVES</button>
+            <button data-mode="evac"><b>03</b> EVAC</button>
+            <button data-mode="war"><b>04</b> WAR SIM</button>
+          </div>
+          <div class="mission-line">
+            <span class="mission-dot"></span>
+            <span id="missionText">FREE SANDBOX // GOD TOOLS ONLINE</span>
+            <span id="missionTimer">00:00</span>
+          </div>
+        </div>
+
+        <div class="telemetry">
+          <div><span>VOXELS</span><b id="statVoxels">0</b></div>
+          <div><span>FPS</span><b id="statFps">60</b></div>
+          <div><span>KILLS</span><b id="statKills">0</b></div>
+          <button id="muteBtn" class="icon-btn" title="Mute audio">SND</button>
+        </div>
+      </header>
+
+      <div class="compass-wrap">
+        <div class="compass" id="compass">
+          <div class="compass-strip" id="compassStrip"></div>
+          <i class="compass-tick"></i>
+          <span class="compass-deg" id="compassDeg">N</span>
+        </div>
+      </div>
+
+      <div id="killfeed" class="killfeed"></div>
+
+      <div class="objective-card" id="objectiveCard">
+        <div class="obj-kicker">CURRENT DIRECTIVE</div>
+        <div class="obj-title" id="objTitle">TOTAL FREEDOM</div>
+        <div class="obj-desc" id="objDesc">Experiment on living voxel bodies. Every layer is real.</div>
+        <div class="obj-progress"><i id="objProgress"></i></div>
+        <div class="obj-meta"><span id="objMeta">NO HOSTILES DETECTED</span><span id="objCount">∞</span></div>
+      </div>
+
+      <div class="crosshair" id="crosshair">
+        <i class="ch ch-t"></i><i class="ch ch-b"></i><i class="ch ch-l"></i><i class="ch ch-r"></i>
+        <i class="ch-dot"></i>
+        <div class="ch-hit" id="hitmarker"></div>
+      </div>
+
+      <div class="hit-feed" id="hitFeed"></div>
+
+      <div class="bottom-left">
+        <div class="vitals panel">
+          <div class="vitals-top">
+            <div class="bio-id">
+              <span class="bio-avatar" id="bioAvatar">P-01</span>
+              <div><b>OPERATOR</b><small id="bioState">STABLE / ARMED</small></div>
+            </div>
+            <div class="integrity"><b id="healthText">100</b><span>VIT</span></div>
+          </div>
+          <div class="bar-row"><span>VITALS</span><div class="bar"><i id="healthFill" class="red"></i></div><b id="healthPct">100</b></div>
+          <div class="bar-row"><span>BALANCE</span><div class="bar"><i id="balanceFill" class="amber"></i></div><b id="balancePct">100</b></div>
+          <div class="bar-row"><span>STAMINA</span><div class="bar slim"><i id="staminaFill" class="cyan"></i></div><b id="staminaPct">100</b></div>
+          <div class="status-chips">
+            <span class="chip live">GOD TOOLS</span>
+            <span class="chip" id="chipLaser">LASER ON</span>
+            <span class="chip" id="chipArmor">PLATES 0</span>
+          </div>
+        </div>
+
+        <div class="radar panel">
+          <div class="radar-head"><span>TACTICAL</span><b id="radarCount">0 SIG</b></div>
+          <canvas id="radar" width="220" height="220"></canvas>
+          <div class="radar-ring"></div>
+          <div class="radar-n">N</div>
+        </div>
+      </div>
+
+      <div class="bottom-center">
+        <div class="weapon-panel panel" id="weaponPanel">
+          <div class="weapon-silhouette" id="weaponSilhouette">
+            <span class="w-stock"></span><span class="w-body"></span><span class="w-mag"></span><span class="w-barrel"></span><span class="w-scope"></span>
+          </div>
+          <div class="weapon-data">
+            <div class="weapon-kicker"><span id="weaponClass">ASSAULT RIFLE</span><span id="weaponFireMode">AUTO</span></div>
+            <div class="weapon-name" id="weaponName">MK-7 VOXEL CARBINE</div>
+            <div class="ammo-line"><b id="ammoMag">30</b><span>/</span><span id="ammoReserve">120</span><em>RND</em></div>
+            <div class="reload-track"><i id="reloadBar"></i></div>
+            <div class="weapon-flags">
+              <span id="laserFlag" class="on">● LASER SIGHT</span>
+              <span id="penFlag">PEN 2</span>
+              <span id="grenadeFlag">FRAG ×2</span>
+            </div>
+          </div>
+        </div>
+        <div class="weapon-slots" id="weaponSlots"></div>
+      </div>
+
+      <div class="bottom-right">
+        <div class="god-head">
+          <div><span class="god-dot"></span> GOD MODE</div>
+          <button id="godCollapse" class="mini-btn">—</button>
+        </div>
+        <div class="god-panel panel" id="godPanel">
+          <div class="god-section-label">SPAWN SUBJECTS</div>
+          <div class="god-grid spawn-grid">
+            <button data-spawn="civilian"><i>◉</i><span>CIVILIAN</span></button>
+            <button data-spawn="soldier"><i>▲</i><span>SOLDIER</span></button>
+            <button data-spawn="zombie"><i>☣</i><span>ZOMBIE</span></button>
+            <button data-spawn="alien"><i>✦</i><span>ALIEN</span></button>
+          </div>
+          <div class="god-section-label">PHYSICS COMMANDS</div>
+          <div class="god-grid tools-grid">
+            <button data-tool="explode"><i>✹</i><span>DETONATE</span></button>
+            <button data-tool="lightning"><i>ϟ</i><span>LIGHTNING</span></button>
+            <button data-tool="fire"><i>♨</i><span>IGNITE</span></button>
+            <button data-tool="freeze" id="freezeBtn"><i>❄</i><span>FREEZE</span></button>
+            <button data-tool="grab" id="grabBtn"><i>✋</i><span>GRAB</span></button>
+            <button data-tool="throw" id="throwBtn"><i>➤</i><span>THROW</span></button>
+            <button data-tool="stretch"><i>↕</i><span>STRETCH</span></button>
+            <button data-tool="heal"><i>✚</i><span>RESTORE</span></button>
+            <button data-tool="kill"><i>☠</i><span>EXECUTE</span></button>
+            <button data-tool="ragdoll"><i>✖</i><span>RAGDOLL</span></button>
+            <button data-tool="bloodrain"><i>◌</i><span>BLOOD RAIN</span></button>
+            <button data-tool="wipe"><i>⌫</i><span>WIPE BODIES</span></button>
+          </div>
+          <div class="god-footer">
+            <span><b>LMB</b> AIM / FIRE</span><span><b>F</b> LASER</span><span><b>G</b> FRAG</span><span><b>H</b> HIDE UI</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="interact-prompt" id="interactPrompt"><b>E</b><span>PICK UP</span></div>
+
+      <div class="toast-stack" id="toastStack"></div>
+
+      <div class="wave-banner" id="waveBanner">
+        <div class="wb-kicker" id="waveKicker">HOSTILE SIGNAL</div>
+        <div class="wb-title" id="waveTitle">WAVE 01</div>
+        <div class="wb-sub" id="waveSub">INFECTED INBOUND // HOLD THE LINE</div>
+      </div>
+
+      <div class="controls-hint" id="controlsHint">
+        <span><b>WASD</b> MOVE</span><span><b>SHIFT</b> SPRINT</span><span><b>SPACE</b> JUMP</span><span><b>R</b> RELOAD</span><span><b>E</b> LOOT</span><span><b>F</b> LASER</span><span><b>1-4</b> WEAPON</span><span><b>TAB</b> GOD TOOLS</span>
+      </div>
+
+      <div class="mobile-controls" id="mobileControls">
+        <div class="joystick" id="joystick"><i></i></div>
+        <div class="touch-aim" id="touchAim">DRAG TO AIM</div>
+        <div class="mobile-buttons">
+          <button id="mFire" class="fire-btn">FIRE</button>
+          <button id="mJump">JUMP</button>
+          <button id="mReload">RELOAD</button>
+          <button id="mLaser">LASER</button>
+          <button id="mGrenade">FRAG</button>
+          <button id="mGod">GOD</button>
+        </div>
+      </div>
+
+      <div class="death-overlay" id="deathOverlay">
+        <div class="death-card">
+          <div class="death-kicker">VITAL SIGNS TERMINATED</div>
+          <h2>BODY<br><span>DISASSEMBLED</span></h2>
+          <div class="death-stats"><span>VOXELS LOST <b id="deathVoxels">0</b></span><span>KILLS <b id="deathKills">0</b></span><span>TIME <b id="deathTime">00:00</b></span></div>
+          <button id="respawnBtn">REASSEMBLE <b>↻</b></button>
+          <small>God mode remains available. The field keeps its blood.</small>
+        </div>
+      </div>
+    </div>
+
+    <div id="uiHiddenTag">UI HIDDEN — PRESS H</div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
