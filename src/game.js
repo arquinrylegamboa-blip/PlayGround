@@ -50,13 +50,12 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(63, window.innerWidth / window.innerHeight, 0.06, 600);
-    this.clock = new THREE.Clock();
     this.time = 0;
     this.fps = 60;
     this.fpsAccum = 0;
@@ -577,12 +576,10 @@ export class Game {
     this.updateBeacons(dt);
     if (this.playerDead) {
       this.playerDeadTimer += dt;
-      if (this.playerDeadTimer > 1.2 && !this.dom.deathOverlay.classList.contains('on')) {
-        this.dom.deathVoxels.textContent = this.player.removedVoxels;
-        this.dom.deathKills.textContent = this.kills;
-        this.dom.deathTime.textContent = formatTime(this.time);
-        this.dom.deathOverlay.classList.add('on');
-      }
+      this.dom.deathVoxels.textContent = this.player?.removedVoxels ?? 0;
+      this.dom.deathKills.textContent = this.kills;
+      this.dom.deathTime.textContent = formatTime(this.time);
+      if (this.playerDeadTimer > 1.2) this.dom.deathOverlay.classList.add('on');
     }
     // old player corpse stays physical but no longer drives input
     if (this.player && !this.player.alive) this.player.isAiming = false;
@@ -700,8 +697,9 @@ export class Game {
     const cp = Math.cos(this.cameraPitch);
     const forward = new THREE.Vector3(Math.sin(this.cameraYaw) * cp, Math.sin(this.cameraPitch), Math.cos(this.cameraYaw) * cp);
     const right = new THREE.Vector3(Math.cos(this.cameraYaw), 0, -Math.sin(this.cameraYaw));
-    const dist = this.aiming ? 2.65 : p.crouch > 0.4 ? 3.7 : 4.15;
-    const shoulder = this.aiming ? 0.58 : 0.76;
+    const portrait = this.camera.aspect < 0.78;
+    const dist = this.aiming ? (portrait ? 3.5 : 2.65) : p.crouch > 0.4 ? 3.7 : 4.15;
+    const shoulder = this.aiming ? (portrait ? -0.24 : 0.58) : (portrait ? -0.34 : 0.76);
     const desired = target.clone().addScaledVector(forward, -dist).addScaledVector(right, shoulder).add(new THREE.Vector3(0, 0.14, 0));
     const toCam = desired.clone().sub(target);
     const camDist = toCam.length();
@@ -722,7 +720,7 @@ export class Game {
     }
     const look = target.clone().addScaledVector(forward, 14);
     this.camera.lookAt(look);
-    const targetFov = this.aiming ? 53 : 63;
+    const targetFov = this.aiming ? (portrait ? 62 : 53) : (portrait ? 68 : 63);
     this.camera.fov = damp(this.camera.fov, targetFov, 8, dt);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();

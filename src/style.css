@@ -74,7 +74,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .icon-btn:hover { border-color: var(--bone); color: var(--bone); }
 
 /* compass */
-.compass-wrap { position: absolute; top: 19px; left: 50%; transform: translateX(-50%); width: 290px; pointer-events: none; margin-top: 49px; }
+.compass-wrap { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); width: 290px; pointer-events: none; margin-top: 62px; }
 .compass { position: relative; height: 18px; overflow: hidden; opacity: .76; mask-image: linear-gradient(90deg, transparent, #000 17%, #000 83%, transparent); }
 .compass-strip { position: absolute; top: 0; left: 50%; display: flex; gap: 0; font-family: var(--mono); font-size: 8px; color: #9ca79d; white-space: nowrap; }
 .compass-strip span { width: 46px; text-align: center; display: inline-block; }
@@ -229,10 +229,10 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 
 /* mobile */
 .mobile-controls { display: none; position: absolute; inset: 0; pointer-events: none; }
-.joystick { position: absolute; left: 22px; bottom: 120px; width: 104px; height: 104px; border: 1px solid rgba(255,255,255,.23); border-radius: 50%; background: rgba(5,9,7,.3); pointer-events: auto; touch-action: none; }
+.joystick { position: absolute; left: 22px; bottom: 210px; width: 104px; height: 104px; border: 1px solid rgba(255,255,255,.23); border-radius: 50%; background: rgba(5,9,7,.3); pointer-events: auto; touch-action: none; }
 .joystick i { position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; border-radius: 50%; background: rgba(236,232,218,.34); border: 1px solid rgba(255,255,255,.3); transform: translate(-50%,-50%); }
 .touch-aim { position: absolute; right: 18px; top: 120px; font-family: var(--mono); font-size: 7px; color: rgba(255,255,255,.28); letter-spacing: .1em; }
-.mobile-buttons { position: absolute; right: 18px; bottom: 105px; display: grid; grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(3, 50px); gap: 5px; pointer-events: auto; }
+.mobile-buttons { position: absolute; right: 18px; bottom: 210px; display: grid; grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(3, 50px); gap: 5px; pointer-events: auto; }
 .mobile-buttons button { border: 1px solid rgba(255,255,255,.2); background: rgba(7,11,9,.48); border-radius: 50%; font-family: var(--mono); font-size: 6px; letter-spacing: .04em; color: var(--bone); touch-action: none; }
 .mobile-buttons .fire-btn { grid-row: span 2; width: 50px; height: 105px; border-radius: 26px; border-color: rgba(255,79,60,.55); background: rgba(255,79,60,.16); color: var(--red); font-size: 8px; }
 #uiHiddenTag { display: none; position: absolute; right: 18px; bottom: 14px; z-index: 10; font-family: var(--mono); font-size: 7px; color: var(--muted); }
@@ -249,7 +249,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   .bottom-center { bottom: 16px; }
   .controls-hint { display: none; }
 }
-@media (max-width: 820px) {
+@media (max-width: 900px) {
   .topbar { padding: 12px 12px 0; height: 64px; }
   .brand-tag { display: none; }
   .brand-title { font-size: 16px; }
@@ -313,6 +313,46 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   #hud.mobile-god-open .bottom-right { display: block; right: 8px; bottom: 160px; width: min(360px, calc(100vw - 16px)); z-index: 12; }
   #hud.mobile-god-open .god-panel { max-height: 44vh; overflow-y: auto; }
   #hud.mobile-god-open .god-panel.collapsed { max-height: 0; overflow: hidden; }
+  #hud.mobile-god-open .joystick, #hud.mobile-god-open .mobile-buttons { opacity: .12; pointer-events: none; }
+  #hud.mobile-god-open #godCollapse { width: 62px; font-size: 0; }
+  #hud.mobile-god-open #godCollapse::after { content: "CLOSE ✕"; font-size: 6.5px; letter-spacing: .12em; }
   .weapon-kicker { letter-spacing: .05em; white-space: nowrap; }
   .weapon-kicker span { overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* short landscape screens: compact HUD and reachable thumb controls */
+@media (max-height: 560px) and (max-width: 1000px) {
+  .topbar { height: 54px; padding-top: 8px; }
+  .mode-wrap { gap: 3px; }
+  .objective-card { top: 62px; }
+  .killfeed { top: 62px; }
+  .compass-wrap { margin-top: 43px; }
+  .bottom-left { bottom: 8px; transform: scale(.84); transform-origin: bottom left; }
+  .bottom-center { bottom: 6px; }
+  .weapon-panel { width: 280px; min-height: 58px; padding: 6px 9px; }
+  .weapon-silhouette { width: 60px; transform: scale(.7); transform-origin: left center; }
+  .weapon-name { font-size: 9px; }
+  .ammo-line b { font-size: 18px; }
+  .weapon-flags, .weapon-slots, .status-chips { display: none; }
+  .mobile-controls .joystick { left: 12px; bottom: 100px; width: 84px; height: 84px; }
+  .mobile-buttons { right: 12px; bottom: 12px; grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(3, 42px); gap: 4px; }
+  .mobile-buttons button { font-size: 5.5px; }
+  .mobile-buttons .fire-btn { width: 42px; height: 88px; font-size: 7px; }
+  .mobile-buttons #mGod { grid-column: span 3; width: auto; height: 34px; border-radius: 17px; }
+  .touch-aim { top: 70px; }
+  .bottom-right { display: none; }
+  #hud.mobile-god-open .bottom-right { display: block; right: 8px; bottom: 8px; width: min(420px, calc(100vw - 16px)); }
+  #hud.mobile-god-open .god-panel { max-height: calc(100vh - 80px); }
+}
+
+/* touch devices: keep controls reachable in portrait, tablet, and landscape */
+@media (pointer: coarse) {
+  .mobile-controls { display: block; }
+  .controls-hint { display: none; }
+  .bottom-right { display: none; }
+  #hud.mobile-god-open .bottom-right { display: block; right: 8px; bottom: 150px; width: min(420px, calc(100vw - 16px)); z-index: 12; }
+  #hud.mobile-god-open .god-panel { max-height: 46vh; overflow-y: auto; }
+  #hud.mobile-god-open .joystick, #hud.mobile-god-open .mobile-buttons { opacity: .12; pointer-events: none; }
+  #hud.mobile-god-open #godCollapse { width: 62px; font-size: 0; }
+  #hud.mobile-god-open #godCollapse::after { content: "CLOSE ✕"; font-size: 6.5px; letter-spacing: .12em; }
 }
