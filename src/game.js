@@ -685,7 +685,7 @@ export class Game {
   updateCamera(dt, instant = false) {
     if (!this.player) return;
     const p = this.player;
-    const target = this.cameraTarget.set(p.root.position.x, p.root.position.y + 1.46, p.root.position.z);
+    const target = this.cameraTarget.set(p.root.position.x, p.root.position.y + (this.aiming ? 1.42 : 1.38), p.root.position.z);
     if (this.playerDead) {
       const t = this.time * 0.25;
       const radius = 5.2;
@@ -698,9 +698,9 @@ export class Game {
     const forward = new THREE.Vector3(Math.sin(this.cameraYaw) * cp, Math.sin(this.cameraPitch), Math.cos(this.cameraYaw) * cp);
     const right = new THREE.Vector3(Math.cos(this.cameraYaw), 0, -Math.sin(this.cameraYaw));
     const portrait = this.camera.aspect < 0.78;
-    const dist = this.aiming ? (portrait ? 3.5 : 2.65) : p.crouch > 0.4 ? 3.7 : 4.15;
-    const shoulder = this.aiming ? (portrait ? -0.24 : 0.58) : (portrait ? -0.34 : 0.76);
-    const desired = target.clone().addScaledVector(forward, -dist).addScaledVector(right, shoulder).add(new THREE.Vector3(0, 0.14, 0));
+    const dist = this.aiming ? (portrait ? 3.6 : 3.5) : p.crouch > 0.4 ? (portrait ? 4.0 : 3.9) : (portrait ? 4.4 : 4.45);
+    const shoulder = this.aiming ? (portrait ? -0.26 : -0.62) : (portrait ? -0.4 : -0.82);
+    const desired = target.clone().addScaledVector(forward, -dist).addScaledVector(right, shoulder).add(new THREE.Vector3(0, portrait ? 0.22 : 0.3, 0));
     const toCam = desired.clone().sub(target);
     const camDist = toCam.length();
     toCam.normalize();
@@ -712,15 +712,25 @@ export class Game {
     }
     if (instant) this.camera.position.copy(desired);
     else this.camera.position.lerp(desired, 1 - Math.exp(-14 * dt));
+    // Re-clamp after smoothing so the camera never spends a frame inside geometry.
+    const camToTarget = this.camera.position.clone().sub(target);
+    const camLen = camToTarget.length();
+    if (camLen > 0.001) {
+      camToTarget.divideScalar(camLen);
+      const lateHit = this.world.raycast(target, camToTarget, camLen + 0.2, true);
+      if (lateHit && lateHit.distance < camLen) {
+        this.camera.position.copy(target).addScaledVector(camToTarget, Math.max(0.6, lateHit.distance - 0.25));
+      }
+    }
     if (this.shake > 0) {
       const s = this.shake * 0.12;
       this.camera.position.x += rand(-s, s);
       this.camera.position.y += rand(-s, s);
       this.camera.position.z += rand(-s, s);
     }
-    const look = target.clone().addScaledVector(forward, 14);
+    const look = target.clone().addScaledVector(forward, 16);
     this.camera.lookAt(look);
-    const targetFov = this.aiming ? (portrait ? 62 : 53) : (portrait ? 68 : 63);
+    const targetFov = this.aiming ? (portrait ? 62 : 58) : (portrait ? 68 : 64);
     this.camera.fov = damp(this.camera.fov, targetFov, 8, dt);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
@@ -1288,6 +1298,19 @@ export class Game {
       if (c.removed) continue;
       if (c !== this.player) c.lastHitBy = source || this.player;
       c.applyExplosion(pos, radius, power);
+      const rag = c.ragdollState;
+      if (rag) {
+        const dist = c.root.position.distanceTo(pos);
+        const f = clamp(1 - dist / (radius * 2.4), 0, 1);
+        if (f > 0.05) {
+          const push = c.root.position.clone().sub(pos).normalize();
+          rag.vel.addScaledVector(push, f * 14);
+          rag.vel.y += f * 6;
+          rag.angVel.add(new THREE.Vector3(rand(-7, 7), rand(-5, 5), rand(-7, 7)).multiplyScalar(f));
+          rag.grounded = false;
+          c.impulseRagdollJoints(f * 1.6);
+        }
+      }
     }
     for (const d of this.debris) {
       if (!d.object) continue;

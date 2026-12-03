@@ -1108,11 +1108,86 @@ export class VoxelCharacter {
     this.ragdollState = {
       vel: dir.clone().multiplyScalar(force * 1.2).add(new THREE.Vector3(rand(-0.4, 0.4), rand(1.1, 2.2), rand(-0.4, 0.4))),
       angVel: new THREE.Vector3(rand(-2.8, 2.8), rand(-1.8, 1.8), rand(-2.8, 2.8)).add(new THREE.Vector3(dir.z * 2, 0, -dir.x * 2)),
-      time: 0, grounded: false, seed: rand(0, 20), recoverAt: rand(4.2, 7.5),
+      time: 0, grounded: false, seed: rand(0, 20), recoverAt: rand(4.2, 7.5), toppleDone: false,
+      joints: this.createRagdollJoints(dir, force),
     };
     this.balance = 0;
     this.recoil = 0;
     this.game.audio.thud();
+  }
+
+  createRagdollJoints(dir, force = 1) {
+    const rest = {
+      pelvis: [0.02, 0, 0],
+      torso: [0.06, 0, rand(-0.16, 0.16)],
+      head: [0.18, rand(-0.35, 0.35), rand(-0.3, 0.3)],
+      upperArmR: [0.35, 0, -1.12],
+      upperArmL: [0.22, 0, 1.12],
+      foreArmR: [0.5, 0, -0.08],
+      foreArmL: [0.42, 0, 0.08],
+      thighR: [0.08, 0, -0.24],
+      thighL: [-0.12, 0, 0.24],
+      shinR: [0.62, 0, 0],
+      shinL: [0.48, 0, 0],
+      footR: [-0.18, 0, 0],
+      footL: [-0.14, 0, 0],
+      upperArmR2: [0.3, 0, -1.0],
+      upperArmL2: [0.2, 0, 1.0],
+      foreArmR2: [0.42, 0, 0],
+      foreArmL2: [0.32, 0, 0],
+    };
+    const impulse = clamp(force, 0.4, 6);
+    const joints = {};
+    for (const [name, group] of Object.entries(this.groups)) {
+      if (!group || !rest[name] || this.parts[name]?.detached) continue;
+      const side = name.endsWith('L') || name.endsWith('L2') ? 1 : -1;
+      const [rx, ry, rz] = rest[name];
+      joints[name] = {
+        group, rx, ry, rz,
+        x: group.rotation.x, y: group.rotation.y, z: group.rotation.z,
+        vx: rand(-2.6, 2.6) * impulse + dir.z * 2.2,
+        vy: rand(-1.4, 1.4) * impulse,
+        vz: rand(-2.6, 2.6) * impulse - dir.x * 2.2 + side * impulse * 0.8,
+      };
+    }
+    return joints;
+  }
+
+  impulseRagdollJoints(amount = 1) {
+    const joints = this.ragdollState?.joints;
+    if (!joints) return;
+    for (const j of Object.values(joints)) {
+      j.vx += rand(-1, 1) * amount;
+      j.vy += rand(-0.6, 0.6) * amount;
+      j.vz += rand(-1, 1) * amount;
+    }
+  }
+
+  updateRagdollJoints(dt, time, s) {
+    const grounded = s.grounded;
+    const spring = grounded ? 18 : 3.5;
+    const damping = grounded ? 9 : 1.8;
+    const flail = grounded ? 0 : Math.max(0, 1 - s.time / 1.6) * 9;
+    for (const [name, j] of Object.entries(s.joints || {})) {
+      if (!j.group.parent || this.parts[name]?.detached) continue;
+      const f = time * 4.4 + s.seed + name.length * 1.9;
+      if (flail > 0.05) {
+        j.vx += Math.sin(f * 1.3) * flail * dt;
+        j.vz += Math.cos(f * 1.1) * flail * dt;
+        j.vy += Math.sin(f * 0.8) * flail * 0.5 * dt;
+      }
+      j.vx += (j.rx - j.x) * spring * dt;
+      j.vy += (j.ry - j.y) * spring * dt;
+      j.vz += (j.rz - j.z) * spring * dt;
+      const d = Math.exp(-damping * dt);
+      j.vx = clamp(j.vx * d, -26, 26);
+      j.vy = clamp(j.vy * d, -26, 26);
+      j.vz = clamp(j.vz * d, -26, 26);
+      j.x += j.vx * dt;
+      j.y += j.vy * dt;
+      j.z += j.vz * dt;
+      j.group.rotation.set(j.x, j.y, j.z);
+    }
   }
 
   updateRagdoll(dt, time) {
@@ -1133,14 +1208,17 @@ export class VoxelCharacter {
     this.root.quaternion.multiply(q);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.root.quaternion);
     const ground = this.world.heightAt(pos.x, pos.z);
-    const floor = ground + 0.13 + 0.54 * (1 - Math.abs(up.y));
+    // The root pivot sits at the feet: only raise it when the body points below ground.
+    const floor = ground + 0.13 + 1.62 * Math.max(0, -up.y);
     if (pos.y < floor) {
+      const impactSpeed = -s.vel.y;
       pos.y = floor;
-      if (s.vel.y < -0.6) {
-        s.vel.y *= -0.24;
+      if (impactSpeed > 0.6) {
+        s.vel.y = impactSpeed * 0.24;
         s.vel.x *= 0.66; s.vel.z *= 0.66;
         s.angVel.multiplyScalar(0.62);
-        if (s.vel.y > 0.3) this.game.audio.thud();
+        this.impulseRagdollJoints(Math.min(1.8, impactSpeed * 0.28));
+        if (impactSpeed > 2.2) this.game.audio.thud();
       } else {
         s.vel.y = 0;
         s.vel.x *= 1 - dt * 6; s.vel.z *= 1 - dt * 6;
@@ -1148,22 +1226,15 @@ export class VoxelCharacter {
         s.grounded = true;
       }
     }
-    // floppy limbs
-    const f = time * 2.3 + s.seed;
-    const limp = s.grounded ? 1 : 0.6;
-    this.groups.thighR.rotation.x = damp(this.groups.thighR.rotation.x, 0.25 + Math.sin(f) * 0.22 * limp, 5, dt);
-    this.groups.thighL.rotation.x = damp(this.groups.thighL.rotation.x, -0.35 + Math.cos(f * 0.8) * 0.2 * limp, 5, dt);
-    this.groups.shinR.rotation.x = damp(this.groups.shinR.rotation.x, 0.75 + Math.sin(f * 1.2) * 0.2, 5, dt);
-    this.groups.shinL.rotation.x = damp(this.groups.shinL.rotation.x, 0.55 + Math.cos(f) * 0.2, 5, dt);
-    this.groups.upperArmR.rotation.x = damp(this.groups.upperArmR.rotation.x, 0.55 + Math.sin(f * 0.7) * 0.28, 4, dt);
-    this.groups.upperArmL.rotation.x = damp(this.groups.upperArmL.rotation.x, -0.5 + Math.cos(f * 0.9) * 0.24, 4, dt);
-    this.groups.upperArmR.rotation.z = damp(this.groups.upperArmR.rotation.z, -0.85, 3, dt);
-    this.groups.upperArmL.rotation.z = damp(this.groups.upperArmL.rotation.z, 0.85, 3, dt);
-    this.groups.foreArmR.rotation.x = damp(this.groups.foreArmR.rotation.x, 0.25, 4, dt);
-    this.groups.foreArmL.rotation.x = damp(this.groups.foreArmL.rotation.x, 0.25, 4, dt);
-    this.groups.head.rotation.z = damp(this.groups.head.rotation.z, Math.sin(f * 0.6) * 0.25, 3, dt);
-    this.groups.pelvis.rotation.z = damp(this.groups.pelvis.rotation.z, 0, 3, dt);
-    this.groups.torso.rotation.x = damp(this.groups.torso.rotation.x, 0.05, 3, dt);
+    // A corpse that lands upright keeps tipping in the direction it is already leaning.
+    if (s.grounded && up.y > 0.4) {
+      let tx = up.x, tz = up.z;
+      if (Math.hypot(tx, tz) < 0.05) { tx = Math.cos(s.seed); tz = Math.sin(s.seed); }
+      s.angVel.z -= tx * 12 * dt;
+      s.angVel.x += tz * 12 * dt;
+      s.toppleDone = true;
+    }
+    this.updateRagdollJoints(dt, time, s);
     // bleed out while downed
     if (this.health > 0 && this.bleeders.length) this.health -= dt * 0.6;
     if (this.health <= 0 && this.alive) this.die(s.vel.clone().normalize(), 0.1, 'blood loss');
@@ -1202,7 +1273,14 @@ export class VoxelCharacter {
     g.shinL.rotation.x = (1 - t) * 1.0;
     g.upperArmR.rotation.x = (1 - t) * 1.2;
     g.upperArmL.rotation.x = (1 - t) * 1.0;
+    g.upperArmR.rotation.z = damp(g.upperArmR.rotation.z, 0, 8, dt);
+    g.upperArmL.rotation.z = damp(g.upperArmL.rotation.z, 0, 8, dt);
+    g.foreArmR.rotation.x = damp(g.foreArmR.rotation.x, 0.08, 8, dt);
+    g.foreArmL.rotation.x = damp(g.foreArmL.rotation.x, 0.08, 8, dt);
+    g.footR.rotation.x = damp(g.footR.rotation.x, 0, 8, dt);
+    g.footL.rotation.x = damp(g.footL.rotation.x, 0, 8, dt);
     g.head.rotation.x = (1 - t) * 0.4;
+    g.head.rotation.z = damp(g.head.rotation.z, 0, 8, dt);
     this.balance = t * 0.7;
     if (t >= 1) {
       this.recovering = false;
@@ -1429,7 +1507,8 @@ export class VoxelCharacter {
     this.ragdollState = {
       vel: (rag.vel || new THREE.Vector3()).add(dir.clone().multiplyScalar(force * 1.2)).add(new THREE.Vector3(rand(-0.5, 0.5), rand(1.2, 2.8), rand(-0.5, 0.5))),
       angVel: new THREE.Vector3(rand(-4, 4), rand(-2.5, 2.5), rand(-4, 4)).add(new THREE.Vector3(dir.z * force, 0, -dir.x * force)),
-      time: 0, grounded: false, seed: rand(0, 20), forced: true,
+      time: 0, grounded: false, seed: rand(0, 20), forced: true, toppleDone: false,
+      joints: rag.joints || this.createRagdollJoints(dir, force),
     };
     this.game.effects.spawnBlood(this.root.position.clone().add(new THREE.Vector3(0, 1.2, 0)), dir, 25, 2.5, 1.1, 0.06);
     if (!this.deathRegistered) {
