@@ -108,7 +108,9 @@ export class VoxelCharacter {
     this.staggerDir = new THREE.Vector3();
     this.recoil = 0;
     this.bleeders = [];
+    this.bleedOut = 0;
     this.debris = [];
+    this.stumps = [];
     this.removedVoxels = 0;
     this.hitboxes = [];
     this.parts = {};
@@ -1443,7 +1445,14 @@ export class VoxelCharacter {
     part.detached = true;
     part.group.updateWorldMatrix(true, false);
     const worldPos = part.group.getWorldPosition(new THREE.Vector3());
+    const parentPart = this.parts[this.parentPartName(part.name)];
+    const parentLocal = parentPart && !parentPart.detached
+      ? parentPart.group.worldToLocal(worldPos.clone())
+      : null;
     this.scene.attach(part.group);
+    // Cap both sides of the wound with gore so the cut reads as a real stump.
+    this.addStumpWound(part.group, new THREE.Vector3(0, 0, 0), head ? 0.14 : 0.1);
+    if (parentPart && parentLocal) this.addStumpWound(parentPart.group, parentLocal, head ? 0.15 : 0.1);
     const debris = {
       object: part.group, vel: dir.clone().multiplyScalar(force * 0.8).add(new THREE.Vector3(rand(-1.2, 1.2), rand(1.0, 2.6), rand(-1.2, 1.2))),
       angVel: new THREE.Vector3(rand(-6, 6), rand(-6, 6), rand(-6, 6)), radius: head ? 0.16 : 0.22,
@@ -1451,10 +1460,14 @@ export class VoxelCharacter {
     };
     this.debris.push(debris);
     this.game.debris.push(debris);
-    this.hitboxes = this.hitboxes.filter((h) => h.userData.part !== part);
-    for (const child of this.subtreeParts(part.name)) {
+    const subtree = this.subtreeParts(part.name);
+    this.hitboxes = this.hitboxes.filter((h) => !subtree.includes(h.userData.part?.name));
+    for (const child of subtree) {
       const p = this.parts[child];
-      if (p && p !== part) p.detached = true;
+      if (p && p !== part) {
+        p.detached = true;
+        if (p.hitbox) p.hitbox.visible = false;
+      }
     }
     this.game.effects.spawnBlood(worldPos, dir, head ? 70 : 34, 5.5, 1.2, 0.07);
     this.game.effects.spawnBloodMist(worldPos, dir, head ? 35 : 16, 1.8);
@@ -1463,12 +1476,13 @@ export class VoxelCharacter {
       this.game.effects.spawnOrgan(worldPos, dir, 'brain');
       this.ejectEye(worldPos, dir);
     }
-    this.bleeders.push({ part: this.parts[part.name === 'head' ? 'torso' : part.name], time: 20, rate: 0.09, timer: 0, stump: true });
+    this.bleeders.push({ part: this.parts[part.name === 'head' ? 'torso' : part.name], time: 20, rate: 0.07, timer: 0, stump: true });
     this.game.audio.flesh();
     this.game.audio.bone();
     this.balance = 0;
     this.balanceVel += rand(-1, 1);
     this.stagger = 1;
+    if (this.alive && !head) this.bleedOut = Math.max(this.bleedOut, 18);
     if (head) {
       this.health = 0;
       this.die(dir, 4, 'decapitation');
@@ -1482,6 +1496,57 @@ export class VoxelCharacter {
       this.die(dir, 5, 'bisection');
     }
     this.game.updatePlayerHud?.();
+  }
+
+  parentPartName(name) {
+    const map = {
+      head: 'torso', torso: 'pelvis',
+      upperArmR: 'torso', upperArmL: 'torso',
+      foreArmR: 'upperArmR', foreArmL: 'upperArmL',
+      handR: 'foreArmR', handL: 'foreArmL',
+      thighR: 'pelvis', thighL: 'pelvis',
+      shinR: 'thighR', shinL: 'thighL',
+      footR: 'shinR', footL: 'shinL',
+      upperArmR2: 'torso', upperArmL2: 'torso',
+      foreArmR2: 'upperArmR2', foreArmL2: 'upperArmL2',
+    };
+    return map[name] || null;
+  }
+
+  addStumpWound(group, local, radius = 0.1) {
+    if (!group) return null;
+    const count = 14;
+    const mesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 }),
+      count
+    );
+    mesh.frustumCulled = false;
+    const palette = [0x4e0809, 0x650c0f, 0x7d1517, 0x3a0507, 0xc7b49a];
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const pos = new THREE.Vector3();
+    const scale = new THREE.Vector3();
+    const color = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      const a = rand(0, Math.PI * 2);
+      const r = Math.sqrt(Math.random()) * radius * 0.72;
+      pos.set(local.x + Math.cos(a) * r, local.y + rand(-radius, radius) * 0.55, local.z + Math.sin(a) * r);
+      const s = radius * rand(0.34, 0.95);
+      scale.set(s, s * rand(0.75, 1.35), s);
+      e.set(rand(0, Math.PI), rand(0, Math.PI), rand(0, Math.PI));
+      q.setFromEuler(e);
+      m.compose(pos, q, scale);
+      mesh.setMatrixAt(i, m);
+      color.setHex(i === 0 ? 0xc7b49a : palette[randInt(0, palette.length - 2)]);
+      mesh.setColorAt(i, color);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    group.add(mesh);
+    this.stumps.push(mesh);
+    return mesh;
   }
 
   subtreeParts(name) {
@@ -1519,6 +1584,15 @@ export class VoxelCharacter {
   }
 
   updateBleed(dt) {
+    if (this.bleedOut > 0 && this.alive) {
+      this.bleedOut -= dt;
+      this.health -= dt * 1.9;
+      if (this.health <= 0) {
+        this.health = 0;
+        this.die(new THREE.Vector3(rand(-0.4, 0.4), 0.2, rand(-0.4, 0.4)), 0.6, 'blood loss');
+        return;
+      }
+    }
     for (let i = this.bleeders.length - 1; i >= 0; i--) {
       const b = this.bleeders[i];
       b.time -= dt;
@@ -1555,6 +1629,9 @@ export class VoxelCharacter {
       d.object.rotation.x += d.angVel.x * dt;
       d.object.rotation.y += d.angVel.y * dt;
       d.object.rotation.z += d.angVel.z * dt;
+      if (d.stump && d.age < 8 && chance(0.07)) {
+        this.game.effects.spawnBlood(d.object.position.clone(), new THREE.Vector3(rand(-0.25, 0.25), -0.5, rand(-0.25, 0.25)), 1, 1.3, 0.25, 0.03);
+      }
       const ground = this.world.heightAt(d.object.position.x, d.object.position.z);
       const floor = ground + 0.16;
       if (d.object.position.y < floor) {

@@ -84,6 +84,7 @@ export class Game {
     this.reloadTotal = 0;
     this.laserOn = true;
     this.grenades = 2;
+    this.infiniteAmmo = true;
     this.owned = { rifle: { mag: 30, reserve: 120 } };
     this.currentWeapon = 'rifle';
     this.weaponKick = 0;
@@ -103,6 +104,7 @@ export class Game {
     this.modeTimers = { evacSpawn: 0, warSpawn: 0, evacDone: false };
     this.cameraTarget = new THREE.Vector3();
     this.cameraPos = new THREE.Vector3();
+    this.cameraOrbit = { yaw: Math.PI, pitch: -0.03, dist: 4.45 };
     this.deathStats = { voxels: 0 };
     this.lastAim = { point: new THREE.Vector3(), hit: null, worldHit: null, distance: 100 };
     this.hitMarkerTimer = 0;
@@ -149,6 +151,7 @@ export class Game {
       deathOverlay: id('deathOverlay'), deathVoxels: id('deathVoxels'), deathKills: id('deathKills'), deathTime: id('deathTime'),
       respawnBtn: id('respawnBtn'), radar: id('radar'), radarCount: id('radarCount'), compassStrip: id('compassStrip'), compassDeg: id('compassDeg'),
       hitFeed: id('hitFeed'), godPanel: id('godPanel'), freezeBtn: id('freezeBtn'), grabBtn: id('grabBtn'), throwBtn: id('throwBtn'),
+      infiniteAmmoBtn: id('infiniteAmmoBtn'),
       muteBtn: id('muteBtn'), controlsHint: id('controlsHint'), mobileControls: id('mobileControls'),
       joystick: id('joystick'), touchAim: id('touchAim'), mFire: id('mFire'), mJump: id('mJump'), mReload: id('mReload'),
       mLaser: id('mLaser'), mGrenade: id('mGrenade'), mGod: id('mGod'), uiHiddenTag: id('uiHiddenTag'),
@@ -250,6 +253,7 @@ export class Game {
         case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5': case 'Digit6':
           this.selectWeaponByIndex(Number(e.code.slice(5)) - 1); break;
         case 'KeyP': this.toggleFreeze(); break;
+        case 'KeyI': this.toggleInfiniteAmmo(); break;
       }
     });
     window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
@@ -694,9 +698,20 @@ export class Game {
       this.camera.lookAt(target.x, target.y + 0.2, target.z);
       return;
     }
-    const cp = Math.cos(this.cameraPitch);
-    const forward = new THREE.Vector3(Math.sin(this.cameraYaw) * cp, Math.sin(this.cameraPitch), Math.cos(this.cameraYaw) * cp);
-    const right = new THREE.Vector3(Math.cos(this.cameraYaw), 0, -Math.sin(this.cameraYaw));
+    // Orbit the camera rig instead of lerping its world position. Smoothing the position
+    // made the camera cut straight through the player on fast turns; rotating the rig keeps
+    // a constant radius and smooth arc while the look direction still tracks the aim.
+    const orbit = this.cameraOrbit;
+    if (instant) {
+      orbit.yaw = this.cameraYaw;
+      orbit.pitch = this.cameraPitch;
+    } else {
+      orbit.yaw = dampAngle(orbit.yaw, this.cameraYaw, 34, dt);
+      orbit.pitch = damp(orbit.pitch, this.cameraPitch, 34, dt);
+    }
+    const cp = Math.cos(orbit.pitch);
+    const forward = new THREE.Vector3(Math.sin(orbit.yaw) * cp, Math.sin(orbit.pitch), Math.cos(orbit.yaw) * cp);
+    const right = new THREE.Vector3(Math.cos(orbit.yaw), 0, -Math.sin(orbit.yaw));
     const portrait = this.camera.aspect < 0.78;
     const dist = this.aiming ? (portrait ? 3.6 : 3.5) : p.crouch > 0.4 ? (portrait ? 4.0 : 3.9) : (portrait ? 4.4 : 4.45);
     const shoulder = this.aiming ? (portrait ? -0.26 : -0.62) : (portrait ? -0.4 : -0.82);
@@ -704,31 +719,25 @@ export class Game {
     const toCam = desired.clone().sub(target);
     const camDist = toCam.length();
     toCam.normalize();
+    let safeDist = camDist;
     const hit = this.world.raycast(target, toCam, camDist + 0.25, true);
-    if (hit && hit.distance < camDist) {
-      const safe = Math.max(0.55, hit.distance - 0.3);
-      desired.copy(target).addScaledVector(toCam, safe).addScaledVector(right, shoulder * 0.35);
-      desired.y = Math.max(desired.y, this.world.heightAt(desired.x, desired.z) + 0.35);
-    }
-    if (instant) this.camera.position.copy(desired);
-    else this.camera.position.lerp(desired, 1 - Math.exp(-14 * dt));
-    // Re-clamp after smoothing so the camera never spends a frame inside geometry.
-    const camToTarget = this.camera.position.clone().sub(target);
-    const camLen = camToTarget.length();
-    if (camLen > 0.001) {
-      camToTarget.divideScalar(camLen);
-      const lateHit = this.world.raycast(target, camToTarget, camLen + 0.2, true);
-      if (lateHit && lateHit.distance < camLen) {
-        this.camera.position.copy(target).addScaledVector(camToTarget, Math.max(0.6, lateHit.distance - 0.25));
-      }
-    }
+    if (hit && hit.distance < camDist) safeDist = Math.max(0.55, hit.distance - 0.3);
+    // Snap inward when geometry intrudes, ease back out when the view clears.
+    if (instant) orbit.dist = safeDist;
+    else if (safeDist < orbit.dist) orbit.dist = safeDist;
+    else orbit.dist = damp(orbit.dist, safeDist, 6, dt);
+    this.camera.position.copy(target).addScaledVector(toCam, orbit.dist);
+    const groundY = this.world.heightAt(this.camera.position.x, this.camera.position.z) + 0.3;
+    if (this.camera.position.y < groundY) this.camera.position.y = groundY;
     if (this.shake > 0) {
       const s = this.shake * 0.12;
       this.camera.position.x += rand(-s, s);
       this.camera.position.y += rand(-s, s);
       this.camera.position.z += rand(-s, s);
     }
-    const look = target.clone().addScaledVector(forward, 16);
+    const aimCp = Math.cos(this.cameraPitch);
+    const aimForward = new THREE.Vector3(Math.sin(this.cameraYaw) * aimCp, Math.sin(this.cameraPitch), Math.cos(this.cameraYaw) * aimCp);
+    const look = target.clone().addScaledVector(aimForward, 16);
     this.camera.lookAt(look);
     const targetFov = this.aiming ? (portrait ? 62 : 58) : (portrait ? 68 : 64);
     this.camera.fov = damp(this.camera.fov, targetFov, 8, dt);
@@ -774,13 +783,18 @@ export class Game {
     if (this.reloadTimer > 0) return;
     const def = this.currentDef();
     const ammo = this.currentAmmo();
-    if (ammo.mag <= 0) {
-      this.audio.empty();
-      this.fireTimer = 0.25;
-      this.reload();
-      return;
+    if (this.infiniteAmmo) {
+      // Keep the magazine topped up and skip the empty/reload cycle entirely.
+      ammo.mag = def.mag;
+    } else {
+      if (ammo.mag <= 0) {
+        this.audio.empty();
+        this.fireTimer = 0.25;
+        this.reload();
+        return;
+      }
+      ammo.mag--;
     }
-    ammo.mag--;
     this.fireTimer = 60 / def.rpm;
     this.weaponKick = 1;
     this.player.recoil = 1;
@@ -815,11 +829,11 @@ export class Game {
     const casing = muzzle.clone().add(new THREE.Vector3(rand(-0.1, 0.1), 0.05, rand(-0.1, 0.1)));
     this.effects.spawnGib(casing, new THREE.Vector3(rand(-1.5, 1.5), rand(1.2, 2.6), rand(-1.5, 1.5)), 0xc09b5e, 0.022, 'bone', 18);
     this.updateAmmoHud();
-    if (ammo.mag <= 0) setTimeout(() => this.reload(), 220);
+    if (!this.infiniteAmmo && ammo.mag <= 0) setTimeout(() => this.reload(), 220);
   }
 
   reload() {
-    if (this.playerDead || this.reloadTimer > 0) return;
+    if (this.infiniteAmmo || this.playerDead || this.reloadTimer > 0) return;
     const def = this.currentDef();
     const ammo = this.currentAmmo();
     if (ammo.mag >= def.mag || ammo.reserve <= 0) return;
@@ -922,15 +936,18 @@ export class Game {
       if (aim.worldHit && hit.distance > aim.worldHit.distance) break;
       lastCharHit = hit;
       endPoint = hit.point.clone();
+      const wasDetached = hit.part.detached;
       const dmg = weapon.damage * rand(0.9, 1.12) * (remaining < (weapon.pen ?? 0) ? 0.78 : 1);
       hit.character.damageAt(hit.part, hit.point, dir, dmg, {
         attacker: shooter, cause: weapon.name || weapon.key,
       });
+      const severed = !wasDetached && hit.part.detached;
       remaining--;
       if (shooter === this.player) {
         const head = hit.part.name === 'head';
         this.showHitMarker(hit.character.alive ? 'hit' : 'kill', head);
-        this.addHitFeed(head ? 'HEADSHOT' : `${Math.round(dmg)} DMG`, head ? '#ffd27a' : '#ff6652');
+        if (severed) this.addHitFeed(head ? 'DECAPITATED' : 'LIMB SEVERED', '#ff9e5e');
+        else this.addHitFeed(head ? 'HEADSHOT' : `${Math.round(dmg)} DMG`, head ? '#ffd27a' : '#ff6652');
       }
     }
     if (aim.worldHit) {
@@ -996,8 +1013,8 @@ export class Game {
   }
 
   throwGrenade() {
-    if (this.playerDead || !this.player.alive || this.grenades <= 0 || this.frozen) return;
-    this.grenades--;
+    if (this.playerDead || !this.player.alive || (!this.infiniteAmmo && this.grenades <= 0) || this.frozen) return;
+    if (!this.infiniteAmmo) this.grenades--;
     const { origin, dir } = this.getCameraRay();
     const start = this.player.root.position.clone().add(new THREE.Vector3(0, 1.4, 0)).addScaledVector(dir, 0.7);
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), new THREE.MeshStandardMaterial({ color: 0x3f4b36, roughness: 0.6, metalness: 0.2 }));
@@ -1005,7 +1022,7 @@ export class Game {
     this.scene.add(mesh);
     this.projectiles.push({ type: 'grenade', mesh, pos: start.clone(), vel: dir.clone().multiplyScalar(13).add(new THREE.Vector3(0, 4.5, 0)), life: 2.7, trail: 0, radius: 4.0, power: 1.1 });
     this.audio.whoosh();
-    this.toast(`FRAG OUT // ${this.grenades} LEFT`, 'weapon');
+    this.toast(`FRAG OUT // ${this.infiniteAmmo ? '∞' : this.grenades} LEFT`, 'weapon');
     this.updateAmmoHud();
   }
 
@@ -1421,6 +1438,7 @@ export class Game {
           c.armor = Math.max(c.armor, 12);
           for (const p of c.partList) p.health = p.maxHealth;
           c.bleeders.length = 0;
+          c.bleedOut = 0;
           c.balance = 1;
           if (!c.alive) this.toast('CANNOT RESTORE A DEAD BODY', 2000);
           else {
@@ -1461,6 +1479,9 @@ export class Game {
         break;
       case 'wipe':
         this.wipeBodies();
+        break;
+      case 'ammo':
+        this.toggleInfiniteAmmo();
         break;
       case 'wave':
         this.callHorde();
@@ -1553,6 +1574,22 @@ export class Game {
     this.audio.tone(this.frozen ? 180 : 440, 0.2, 0.06, 'triangle', this.frozen ? 90 : 660);
   }
 
+  toggleInfiniteAmmo(force) {
+    this.infiniteAmmo = typeof force === 'boolean' ? force : !this.infiniteAmmo;
+    this.reloadTimer = 0;
+    this.reloadTotal = 0;
+    if (this.infiniteAmmo) {
+      for (const [kind, ammo] of Object.entries(this.owned)) {
+        const def = WEAPONS[kind];
+        if (def) ammo.mag = def.mag;
+      }
+    }
+    this.dom.infiniteAmmoBtn?.classList.toggle('active', this.infiniteAmmo);
+    this.audio.tone(this.infiniteAmmo ? 880 : 220, 0.09, 0.05, 'square', this.infiniteAmmo ? 1180 : 160);
+    this.toast(`AMMO // ${this.infiniteAmmo ? 'UNLIMITED' : 'LIMITED'}`, 'weapon');
+    this.updateAmmoHud();
+  }
+
   toggleUi() {
     this.uiHidden = !this.uiHidden;
     this.dom.hud.classList.toggle('hidden-ui', this.uiHidden);
@@ -1622,13 +1659,16 @@ export class Game {
     this.dom.weaponName.textContent = def.name;
     this.dom.weaponClass.textContent = def.cls;
     this.dom.weaponFireMode.textContent = def.auto ? 'AUTO' : 'SEMI';
-    this.dom.ammoMag.textContent = String(ammo.mag);
-    this.dom.ammoReserve.textContent = String(ammo.reserve);
+    this.dom.ammoMag.textContent = this.infiniteAmmo ? String(def.mag) : String(ammo.mag);
+    this.dom.ammoReserve.textContent = this.infiniteAmmo ? '∞' : String(ammo.reserve);
     this.dom.laserFlag.textContent = this.laserOn ? '● LASER SIGHT' : '○ LASER OFF';
     this.dom.laserFlag.classList.toggle('on', this.laserOn);
     this.dom.penFlag.textContent = `PEN ${def.pen}`;
-    this.dom.grenadeFlag.textContent = `FRAG ×${this.grenades}`;
-    if (this.reloadTimer > 0 && this.reloadTotal > 0) {
+    this.dom.grenadeFlag.textContent = this.infiniteAmmo ? 'FRAG ×∞' : `FRAG ×${this.grenades}`;
+    if (this.infiniteAmmo) {
+      this.dom.reloadBar.style.width = '100%';
+      this.dom.reloadBar.style.opacity = '0.65';
+    } else if (this.reloadTimer > 0 && this.reloadTotal > 0) {
       const t = clamp(1 - this.reloadTimer / this.reloadTotal, 0, 1);
       this.dom.reloadBar.style.width = `${t * 100}%`;
     } else {
