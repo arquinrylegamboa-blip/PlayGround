@@ -115,19 +115,22 @@ export class UI {
       <div class="menu-scroll">
         <div class="menu-hero">
           <div class="hero-copy">
-            <div class="eyebrow"><span class="live-dot"></span> LIVE TITAN SIMULATION // <span id="menu-region">HONG KONG</span></div>
-            <h1 class="hero-title">TITAN<span>BOX</span></h1>
-            <p class="hero-sub">Command the alpha. Break the city. Outlast the storm.</p>
+            <div class="eyebrow"><span class="live-dot"></span> MONARCH SYSTEM ONLINE // <span id="menu-region">HONG KONG</span></div>
+            <div class="title-lockup">
+              <span class="title-kicker">MONSTERVERSE // TITAN RESPONSE</span>
+              <h1 class="hero-title">TITAN<span>BOX</span></h1>
+            </div>
+            <p class="hero-sub">Choose your titan. Establish the battlefield. Survive the encounter.</p>
 
             <div class="mode-grid">
               <button class="mode-card active" data-mode="battle">
-                <span class="mode-num">01</span><b>QUICK BATTLE</b><span>1v1 titan duel</span>
+                <span class="mode-num">01 // DUEL</span><b>QUICK BATTLE</b><span>Head-to-head encounter</span>
               </button>
               <button class="mode-card" data-mode="roam">
-                <span class="mode-num">02</span><b>FREE ROAM</b><span>Explore &amp; destroy</span>
+                <span class="mode-num">02 // EXPLORE</span><b>FREE ROAM</b><span>Open battlefield</span>
               </button>
               <button class="mode-card" data-mode="sandbox">
-                <span class="mode-num">03</span><b>SANDBOX</b><span>Spawn anything</span>
+                <span class="mode-num">03 // CONTROL</span><b>TITAN SANDBOX</b><span>Deploy the collection</span>
               </button>
             </div>
 
@@ -647,7 +650,7 @@ export class UI {
     } else if (this.mode === 'roam') {
       this.launchSummary.textContent = `${m.name.toUpperCase()} // ${map.short} // FREE ROAM // ${this.weather.toUpperCase()}`;
     } else {
-      this.launchSummary.textContent = `${m.name.toUpperCase()} // ${map.short} // SANDBOX // UNLIMITED SPAWNS`;
+      this.launchSummary.textContent = `${m.name.toUpperCase()} // ${map.short} // TITAN SANDBOX // UNLIMITED SPAWNS`;
     }
   }
 
@@ -965,7 +968,7 @@ export class UI {
         this.specialName.textContent = p.def.special.name.toUpperCase();
         this.abilitySpecial.textContent = p.def.special.name.toUpperCase();
       }
-      this.hudMode.textContent = game.mode === 'battle' ? 'QUICK BATTLE' : game.mode === 'sandbox' ? 'SANDBOX' : 'FREE ROAM';
+      this.hudMode.textContent = game.mode === 'battle' ? 'QUICK BATTLE' : game.mode === 'sandbox' ? 'TITAN SANDBOX' : 'FREE ROAM';
     }
     this.applyHudVisibility();
   }
