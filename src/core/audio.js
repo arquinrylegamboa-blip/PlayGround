@@ -1,5 +1,12 @@
-/* Web Audio synthesizer. All roars, impacts, beams, rain and ambience are
-   generated at runtime so the game works fully offline. */
+/* Web Audio sound engine. Most roars, impacts, beams, rain and ambience are
+   generated at runtime so the game works fully offline. A few signature
+   sounds (like Godzilla 2014's roar) can be sampled from /public and fall
+   back to the synthesizer when unavailable. */
+
+// Sampled roars keyed by titan id. `url` is relative to Vite's BASE_URL.
+const ROAR_SAMPLES = {
+  godzilla2014: { url: 'audio/godzilla-2014-roar.mp3', gain: 0.62, rate: 1 },
+};
 
 export class AudioEngine {
   constructor(settings) {
@@ -9,6 +16,8 @@ export class AudioEngine {
     this.sfx = null;
     this.music = null;
     this.noiseBuffer = null;
+    this.samples = new Map();
+    this.sampleLoads = new Map();
     this.ambient = null;
     this.rain = null;
     this.weather = 'clear';
@@ -43,8 +52,63 @@ export class AudioEngine {
       this.music.connect(this.master);
       this.noiseBuffer = this.makeNoise(3);
       this.started = true;
+      this.preloadSamples();
       this.startAmbient();
     } catch (e) { console.warn('audio unavailable', e); }
+  }
+
+  sampleUrl(file) {
+    const base = import.meta.env?.BASE_URL || './';
+    return `${base}${file}`;
+  }
+
+  preloadSamples() {
+    for (const key of Object.keys(ROAR_SAMPLES)) this.loadSample(key);
+  }
+
+  loadSample(key) {
+    if (!this.ctx) return Promise.resolve(null);
+    if (this.samples.has(key)) return Promise.resolve(this.samples.get(key));
+    if (this.sampleLoads.has(key)) return this.sampleLoads.get(key);
+    const def = ROAR_SAMPLES[key];
+    if (!def) return Promise.resolve(null);
+    const job = (async () => {
+      try {
+        const res = await fetch(this.sampleUrl(def.url));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.arrayBuffer();
+        const buffer = await this.ctx.decodeAudioData(data);
+        this.samples.set(key, buffer);
+        return buffer;
+      } catch (err) {
+        console.warn(`roar sample "${key}" unavailable, using synth`, err);
+        return null;
+      } finally {
+        this.sampleLoads.delete(key);
+      }
+    })();
+    this.sampleLoads.set(key, job);
+    return job;
+  }
+
+  playSample(key, { gain = 0.6, rate = 1, pan = 0 } = {}) {
+    const buffer = this.samples.get(key);
+    if (!buffer || !this.ctx) return false;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    const g = this.ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g);
+    const p = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+    if (p) {
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      g.connect(p); p.connect(this.sfx);
+    } else {
+      g.connect(this.sfx);
+    }
+    src.start();
+    return true;
   }
 
   makeNoise(seconds) {
@@ -135,6 +199,12 @@ export class AudioEngine {
     this.lastRoar = now;
     const f = def.family;
     const pan = (Math.random() - 0.5) * 0.6;
+    const sample = ROAR_SAMPLES[def.id];
+    if (sample) {
+      if (this.playSample(def.id, { gain: sample.gain, rate: sample.rate ?? 1, pan })) return;
+      // Not decoded yet (or blocked): keep loading and use the synth fallback.
+      this.loadSample(def.id);
+    }
     if (f === 'rodan') {
       this.tone({ freq: 620, endFreq: 240, type: 'sawtooth', dur: 1.1, gain: 0.15, filter: { type: 'bandpass', freq: 1600, endFreq: 500 }, q: 2, pan });
       this.noise({ dur: 1.2, gain: 0.2, filter: 'highpass', freq: 900, endFreq: 300, pan });
