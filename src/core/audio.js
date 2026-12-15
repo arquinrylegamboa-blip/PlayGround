@@ -6,6 +6,7 @@
 // Sampled roars keyed by titan id. `url` is relative to Vite's BASE_URL.
 const ROAR_SAMPLES = {
   godzilla2014: { url: 'audio/godzilla-2014-roar.mp3', gain: 0.62, rate: 1 },
+  kong2021: { url: 'audio/kong-2021-roar.mp3', gain: 0.66, rate: 1 },
 };
 
 export class AudioEngine {
