@@ -400,7 +400,11 @@ export class Game {
       if (d > radius + m.radius) continue;
       const fall = 1 - d / (radius + m.radius);
       const dir = m.root.position.clone().sub(center).setY(0).normalize();
-      const status = type === 'firestorm' ? 'burn' : type === 'acid' ? 'acid' : type === 'freezeBeam' ? 'freeze' : 'impact';
+      const status = type === 'firestorm' ? 'burn'
+        : type === 'acid' || type === 'toxicRain' || type === 'sporeStorm' ? 'acid'
+        : type === 'freezeBeam' ? 'freeze'
+        : type === 'sonicWave' || type === 'swarm' || type === 'prismBeam' || type === 'sonicTorrent' ? 'shock'
+        : 'impact';
       const dealt = m.takeDamage(damage * (0.45 + fall * 0.75), attacker, center.clone(), force * (0.5 + fall), status);
       if (attacker === this.player) this.stats.damageDealt += dealt;
       hits++;
@@ -506,6 +510,8 @@ export class Game {
       if (type === 'burn') this.effects.fire(res.point, 2, sp.color, 1.2);
     }
     if (sp.type === 'freezeBeam') this.effects.ice(res.point, 5);
+    if (sp.type === 'webShot' || type === 'acid') this.effects.acid(res.point, 8, sp.color);
+    if (sp.type === 'swarm' || sp.type === 'prismBeam' || sp.type === 'sonicTorrent') this.effects.sparks(res.point, 10, sp.color, 20);
     if (monster === this.player) this.effects.shakeCamera(sp.beamShake ?? 0.1, 0.2);
   }
 

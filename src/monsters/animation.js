@@ -36,7 +36,7 @@ function resetRig(rig) {
     rot(rig, n.head, 0, 0, 0);
     rot(rig, n.jaw, 0, 0, 0);
   }
-  for (const w of [rig.wingL, rig.wingR]) if (w) rot(rig, w, 0, 0, 0);
+  for (const w of [rig.wingL, rig.wingR, rig.wingL2, rig.wingR2]) if (w) rot(rig, w, 0, 0, 0);
   for (const l of rig.legs || []) {
     rot(rig, l.base, 0, 0, 0);
     rot(rig, l.limb.root, 0, 0, 0);
@@ -146,6 +146,48 @@ function applyPunch(rig, p, family, alternate = false) {
   if (family === 'kong') {
     rot(rig, rig.torso, -0.15 * w + 0.25 * strike, 0, 0);
     rot(rig, rig.pelvis, 0, alternate ? -0.18 * strike : 0.18 * strike, 0);
+  } else if (family === 'gigan') {
+    if (rig.saw) rig.saw.rotation.z = 5 * strike;
+    rot(rig, rig.neck, 0.1 * strike, 0.35 * strike, 0);
+    rig.visual.position.y = 0.06 * strike;
+  } else if (family === 'megalon') {
+    if (rig.armL) rot(rig, rig.armL.root, -0.5 * w - 0.9 * strike, 0, -0.15);
+    if (rig.armR) rot(rig, rig.armR.root, -0.5 * w - 0.9 * strike, 0, 0.15);
+    for (const d of [rig.drillL, rig.drillR]) if (d) d.rotation.z = 9 * strike;
+    rot(rig, rig.torso, 0.12 * strike, 0, 0);
+  } else if (family === 'hedorah') {
+    rot(rig, rig.torso, -0.05 * w + 0.12 * strike, alternate ? -0.2 * strike : 0.2 * strike, 0.08 * strike);
+    rig.visual.position.y = -0.05 * strike;
+    if (rig.armL) rot(rig, rig.armL.root, 0.4 * w, 0, -0.5 * w - 0.3 * strike);
+    if (rig.armR) rot(rig, rig.armR.root, 0.4 * w, 0, 0.5 * w + 0.3 * strike);
+  } else if (family === 'biollante') {
+    (rig.tentacles || []).forEach((t, ti) => t.forEach((s, i) => rot(rig, s, 0.45 * strike, 0, Math.sin(ti + i + p * 8) * 0.35 * strike)));
+    (rig.necks || []).forEach((n, i) => {
+      n.chain.forEach((s, j) => rot(rig, s, -0.12 * strike - 0.05 * w, 0, (i - 1) * 0.08 * strike));
+      rot(rig, n.jaw, 0.35 * strike, 0, 0);
+    });
+    rot(rig, rig.torso, -0.08 * w + 0.2 * strike, 0, 0);
+  } else if (family === 'battra') {
+    flapWings(rig, 0, 0, 0, -0.45 * strike);
+    if (rig.wingL2) rot(rig, rig.wingL2, 0, 0, -0.5 * strike);
+    if (rig.wingR2) rot(rig, rig.wingR2, 0, 0, 0.5 * strike);
+    rot(rig, rig.neck, 0.12 * strike, 0, 0);
+  } else if (family === 'spacegodzilla') {
+    for (const c of [rig.crystalL, rig.crystalR]) if (c) rot(rig, c, -0.25 * strike, 0, 0);
+    rig.visual.position.y = 0.05 * strike;
+  } else if (family === 'megaguirus') {
+    if (rig.legL) { rot(rig, rig.legL.root, -0.6 * w - 0.6 * strike, 0, -0.2 * strike); rot(rig, rig.legL.upper, 0.45 * strike, 0, 0); }
+    if (rig.legR) { rot(rig, rig.legR.root, -0.6 * w - 0.6 * strike, 0, 0.2 * strike); rot(rig, rig.legR.upper, 0.45 * strike, 0, 0); }
+    flapWings(rig, 0, 0, 0, -0.4 * strike);
+    rot(rig, rig.neck, 0.18 * strike, 0, 0);
+  } else if (family === 'kumonga') {
+    (rig.legs || []).forEach((l) => {
+      if (l.index > 1) return;
+      rot(rig, l.limb.root, -0.55 * w - 0.55 * strike, 0, 0);
+      rot(rig, l.limb.upper, 0.4 * w + 0.4 * strike, 0, 0);
+    });
+    rot(rig, rig.neck, 0.18 * strike, 0, 0);
+    rot(rig, rig.jaw, 0.3 * strike, 0, 0);
   }
 }
 
@@ -249,12 +291,103 @@ function applyHeavy(rig, p, family, def) {
     rot(rig, rig.neck, 0.2 * w - 0.35 * strike, 0.25 * strike, 0);
     flapWings(rig, 0, 0.45, 0, 0.4 * w - 0.35 * strike);
     (rig.tail || []).forEach((s, i) => rot(rig, s, 0.08 * w, 0.35 * strike * (1 - i * 0.05), 0));
+  } else if (family === 'gigan') {
+    // twin hook windmill
+    rot(rig, rig.armR?.root, 0.9 * w - 2.6 * strike + 1.0 * rec, 0, 0.3);
+    rot(rig, rig.armL?.root, 0.5 * w - 1.2 * strike, 0, -0.25);
+    rot(rig, rig.torso, -0.3 * w + 0.45 * strike, -0.55 * strike, 0);
+    rot(rig, rig.neck, 0.2 * w - 0.4 * strike, 0.3 * strike, 0);
+    if (rig.saw) rig.saw.rotation.z = 6 * strike;
+    if (rig.wingL) flapWings(rig, 0, 0.4, 0, 0.3 * w - 0.3 * strike);
+  } else if (family === 'megalon') {
+    // double drill hammer
+    rot(rig, rig.armL?.root, 1.1 * w - 2.8 * strike + 1.2 * rec, 0, -0.2);
+    rot(rig, rig.armR?.root, 1.1 * w - 2.8 * strike + 1.2 * rec, 0, 0.2);
+    rot(rig, rig.torso, -0.35 * w + 0.55 * strike - 0.15 * rec, 0, 0);
+    rot(rig, rig.neck, -0.2 * w + 0.35 * strike, 0, 0);
+    for (const d of [rig.drillL, rig.drillR]) if (d) d.rotation.z = 3 * strike;
+    if (rig.wingL) flapWings(rig, 0, 0.35, 0, 0.5 * w - 0.3 * strike);
+  } else if (family === 'hedorah') {
+    rot(rig, rig.torso, -0.5 * w + 0.9 * strike - 0.2 * rec, 0, 0);
+    rot(rig, rig.pelvis, 0.2 * w - 0.3 * strike, 0, 0);
+    rot(rig, rig.armL?.root, 0.5 * w - 1.4 * strike, 0, -0.7 * w);
+    rot(rig, rig.armR?.root, 0.5 * w - 1.4 * strike, 0, 0.7 * w);
+    rot(rig, rig.jaw, 0.4 * strike, 0, 0);
+    rig.visual.position.y = -0.15 * strike;
+  } else if (family === 'biollante') {
+    (rig.necks || []).forEach((n, i) => {
+      n.chain.forEach((s, j) => rot(rig, s, -0.45 * w + 0.8 * strike, 0, (i - 1) * 0.25 * strike));
+      rot(rig, n.head, 0.3 * w - 0.5 * strike, 0, 0);
+      rot(rig, n.jaw, 0.5 * strike, 0, 0);
+    });
+    (rig.tentacles || []).forEach((t, ti) => t.forEach((s, i) => rot(rig, s, 0.2 * w + 0.5 * strike, 0, Math.sin(ti + i) * 0.3 * strike)));
+    rot(rig, rig.torso, -0.25 * w + 0.4 * strike, 0, 0);
+  } else if (family === 'spacegodzilla') {
+    rot(rig, rig.pelvis, 0, -0.5 * w + 0.9 * strike, 0);
+    rot(rig, rig.torso, 0.15 * w, 0.35 * strike, 0);
+    (rig.tail || []).forEach((s, i) => rot(rig, s, 0.05 * w, -0.25 * w + 0.6 * strike * (1 - i * 0.05), 0));
+    rot(rig, rig.armL?.root, 0.4 * w - 0.9 * strike, 0, -0.3);
+    rot(rig, rig.armR?.root, 0.4 * w - 0.9 * strike, 0, 0.3);
+    for (const c of [rig.crystalL, rig.crystalR]) if (c) rot(rig, c, -0.2 * strike, 0, 0);
+  } else if (family === 'battra') {
+    // wing scythe sweep
+    flapWings(rig, 0, 0.5, 0, 0.6 * w - 0.8 * strike);
+    if (rig.wingL2) rot(rig, rig.wingL2, 0, 0, -0.5 * w + 0.7 * strike);
+    if (rig.wingR2) rot(rig, rig.wingR2, 0, 0, 0.5 * w - 0.7 * strike);
+    rot(rig, rig.torso, -0.2 * w + 0.4 * strike, -0.4 * strike, 0);
+    rot(rig, rig.neck, 0.2 * w - 0.3 * strike, 0.3 * strike, 0);
+    rot(rig, rig.armR?.root, 0.4 * w - 1.4 * strike, 0, 0.2);
+  } else if (family === 'kingcaesar') {
+    rot(rig, rig.armL?.root, 1.1 * w - 2.7 * strike + 1.3 * rec, 0, -0.25);
+    rot(rig, rig.armR?.root, 1.1 * w - 2.7 * strike + 1.3 * rec, 0, 0.25);
+    rot(rig, rig.torso, -0.35 * w + 0.6 * strike - 0.2 * rec, 0, 0);
+    rot(rig, rig.neck, -0.25 * w + 0.45 * strike, 0, 0);
+    rot(rig, rig.jaw, 0.45 * strike, 0, 0);
+  } else if (family === 'jetjaguar') {
+    // rocket kick
+    rot(rig, rig.legR?.root, -0.3 * w - 1.9 * strike + 0.8 * rec, 0, 0);
+    rot(rig, rig.legR?.upper, 0.4 * w + 1.2 * strike, 0, 0);
+    rot(rig, rig.torso, 0.3 * w - 0.35 * strike, 0, 0);
+    rot(rig, rig.armL?.root, 0.5 * w, 0, -0.5 * w);
+    rot(rig, rig.armR?.root, 0.5 * w, 0, 0.5 * w);
+    rig.visual.position.y = Math.sin(p * Math.PI) * 0.2;
+  } else if (family === 'orga') {
+    rot(rig, rig.armL?.root, 1.0 * w - 2.6 * strike + 1.2 * rec, 0, -0.25);
+    rot(rig, rig.armR?.root, 1.0 * w - 2.6 * strike + 1.2 * rec, 0, 0.25);
+    rot(rig, rig.torso, -0.4 * w + 0.7 * strike, 0, 0);
+    rot(rig, rig.neck, -0.3 * w + 0.55 * strike, 0, 0);
+    rot(rig, rig.jaw, 0.7 * strike, 0, 0);
+  } else if (family === 'megaguirus') {
+    (rig.segments || []).forEach((s, i) => rot(rig, s, -0.2 * w + 0.45 * strike, 0.35 * strike * Math.sin(i * 1.4), 0));
+    flapWings(rig, 0, 0.5, 0, 0.5 * w - 0.7 * strike);
+    if (rig.wingL2) rot(rig, rig.wingL2, 0, 0, -0.4 * w + 0.6 * strike);
+    if (rig.wingR2) rot(rig, rig.wingR2, 0, 0, 0.4 * w - 0.6 * strike);
+    rot(rig, rig.neck, 0.25 * w - 0.35 * strike, 0, 0);
+    rot(rig, rig.jaw, 0.5 * strike, 0, 0);
+  } else if (family === 'kumonga') {
+    // front four legs rear up then stab down
+    (rig.legs || []).forEach((l) => {
+      if (l.index > 1) return;
+      rot(rig, l.limb.root, -0.7 * w + 1.0 * strike, 0, 0);
+      rot(rig, l.limb.upper, 0.5 * w + 0.4 * strike, 0, 0);
+    });
+    rot(rig, rig.torso, -0.25 * w + 0.5 * strike, 0, 0);
+    rot(rig, rig.neck, 0.2 * w - 0.4 * strike, 0, 0);
+    rot(rig, rig.jaw, 0.6 * strike, 0, 0);
+  } else if (family === 'titanosaurus') {
+    rot(rig, rig.pelvis, 0, -0.5 * w + 0.9 * strike, 0);
+    (rig.tail || []).forEach((s, i) => rot(rig, s, 0.05 * w, -0.3 * w + 0.7 * strike * (1 - i * 0.05), 0));
+    rot(rig, rig.torso, 0.15 * w, 0.3 * strike, 0);
+    rot(rig, rig.neck, 0.2 * w, -0.3 * strike, 0);
+    rot(rig, rig.armL?.root, 0.4 * w, 0, -0.4 * w);
+    rot(rig, rig.armR?.root, 0.4 * w, 0, 0.4 * w);
   }
 }
 
 function applySpecial(rig, p, def, atk) {
   const type = def.special.type;
-  const beam = type === 'beam' || type === 'tripleBeam' || type === 'freezeBeam' || type === 'godrays';
+  const beam = type === 'beam' || type === 'tripleBeam' || type === 'freezeBeam' || type === 'godrays'
+    || type === 'prismBeam' || type === 'swarm' || type === 'webShot' || type === 'sonicTorrent';
   let w, fire, rec;
   if (beam && atk) {
     const t = atk.t;
@@ -271,7 +404,7 @@ function applySpecial(rig, p, def, atk) {
   }
   const jawOpen = Math.max(w * 0.7, fire * 0.9) * (1 - rec * 0.4);
   rot(rig, rig.jaw, jawOpen * 0.75, 0, 0);
-  if (type === 'beam' || type === 'tripleBeam' || type === 'freezeBeam' || type === 'godrays') {
+  if (beam) {
     rot(rig, rig.neck, 0.35 * w - 0.55 * fire + 0.2 * rec, 0, 0);
     rot(rig, rig.head, 0.2 * w - 0.15 * fire, 0, 0);
     rot(rig, rig.torso, -0.12 * w + 0.1 * fire, 0, 0);
@@ -300,6 +433,48 @@ function applySpecial(rig, p, def, atk) {
       flapWings(rig, 0, 0.5, 0, 0.4 * w - 0.6 * fire);
       rot(rig, rig.neck, 0.35 * w - 0.5 * fire, 0, 0);
     }
+  } else if (type === 'sawStorm') {
+    // whole-body saw spin with arms flung wide
+    rot(rig, rig.pelvis, 0, -p * TAU * 1.6, 0);
+    rot(rig, rig.torso, 0.1 * w - 0.15 * fire, p * TAU * 2.4, 0);
+    rot(rig, rig.armL?.root, 0.3 * w, 0, -1.2 * w + 0.4 * fire);
+    rot(rig, rig.armR?.root, 0.3 * w, 0, 1.2 * w - 0.4 * fire);
+    rig.visual.rotation.y = p * TAU * 2;
+    rig.visual.position.y = Math.sin(p * Math.PI) * 0.2;
+    if (rig.saw) rig.saw.rotation.z = p * TAU * 3;
+  } else if (type === 'drillRush' || type === 'jetStrike') {
+    rig.visual.rotation.x = 0.34 * (w - rec);
+    rot(rig, rig.torso, 0.25 * w - 0.1 * fire, 0, 0);
+    rot(rig, rig.neck, -0.35 * w + 0.2 * fire, 0, 0);
+    rot(rig, rig.armL?.root, -1.15 * w, 0, -0.1);
+    rot(rig, rig.armR?.root, -1.15 * w, 0, 0.1);
+    rot(rig, rig.legL?.root, 0.6 * w, 0, 0);
+    rot(rig, rig.legR?.root, -0.6 * w, 0, 0);
+    if (rig.wingL) flapWings(rig, 0, 0.4, 0, 0.7 * w);
+  } else if (type === 'toxicRain' || type === 'sporeStorm') {
+    rot(rig, rig.torso, -0.28 * w + 0.2 * fire, 0, 0);
+    rot(rig, rig.neck, 0.45 * w - 0.25 * fire, 0, 0);
+    rot(rig, rig.head, 0.25 * w, 0, 0);
+    rot(rig, rig.armL?.root, -1.4 * w, 0, -0.7 * w);
+    rot(rig, rig.armR?.root, -1.4 * w, 0, 0.7 * w);
+    rig.visual.position.y = Math.sin(p * Math.PI) * 0.28;
+    if (rig.wingL) flapWings(rig, 0, 0.5, 0, 0.6 * w);
+  } else if (type === 'sonicWave') {
+    rot(rig, rig.neck, 0.55 * w - 0.95 * fire, 0, 0);
+    rot(rig, rig.head, 0.35 * w - 0.4 * fire, 0, 0);
+    rot(rig, rig.jaw, 0.8 * fire, 0, 0);
+    rot(rig, rig.torso, 0.2 * w - 0.3 * fire, 0, 0);
+    rot(rig, rig.armL?.root, 0.4 * w, 0, -0.9 * w);
+    rot(rig, rig.armR?.root, 0.4 * w, 0, 0.9 * w);
+    if (rig.wingL) flapWings(rig, 0, 0.6, 0, 0.5 * w);
+  } else if (type === 'energyDrain') {
+    rot(rig, rig.neck, -0.3 * w + 0.45 * fire, 0, 0);
+    rot(rig, rig.head, -0.2 * w - 0.1 * fire, 0, 0);
+    rot(rig, rig.jaw, 0.95 * fire, 0, 0);
+    rot(rig, rig.torso, -0.18 * w + 0.15 * fire, 0, 0);
+    rot(rig, rig.armL?.root, 0.5 * w, 0, -0.75 * w);
+    rot(rig, rig.armR?.root, 0.5 * w, 0, 0.75 * w);
+    if (rig.wingL) flapWings(rig, 0, 0.35, 0, 0.3 * fire);
   }
 }
 
@@ -481,6 +656,103 @@ function familyIdle(rig, family, state, time) {
       rot(rig, rig.armL?.root, 0.1 + Math.sin(time * 0.7) * 0.05, 0, -0.06);
       rot(rig, rig.armR?.root, 0.1 + Math.sin(time * 0.7 + 1) * 0.05, 0, 0.06);
       break;
+    case 'gigan':
+      bipedIdle(rig, state, time);
+      if (rig.saw) rig.saw.rotation.z = time * 4;
+      flapWings(rig, time, 0.06, 1.1, 0.06);
+      rot(rig, rig.head, 0, Math.sin(time * 0.45) * 0.3, 0);
+      rot(rig, rig.armL?.root, 0.25, 0, -0.18);
+      rot(rig, rig.armR?.root, 0.25, 0, 0.18);
+      break;
+    case 'megalon':
+      bipedIdle(rig, state, time);
+      for (const d of [rig.drillL, rig.drillR]) if (d) d.rotation.z = time * 2.4;
+      flapWings(rig, time, 0.08, 1.2, 0.08);
+      rot(rig, rig.neck, 0.12, Math.sin(time * 0.4) * 0.2, 0);
+      rot(rig, rig.armL?.root, 0.3, 0, -0.25);
+      rot(rig, rig.armR?.root, 0.3, 0, 0.25);
+      break;
+    case 'hedorah': {
+      const b = Math.sin(time * 0.9) * 0.05;
+      rig.visual.position.y = b;
+      rot(rig, rig.torso, 0.06 + b * 0.6, Math.sin(time * 0.35) * 0.05, Math.sin(time * 0.5) * 0.04);
+      rot(rig, rig.neck, -b, Math.sin(time * 0.4) * 0.12, 0);
+      rot(rig, rig.armL?.root, 0.15 + Math.sin(time * 0.6) * 0.08, 0, -0.35);
+      rot(rig, rig.armR?.root, 0.15 + Math.sin(time * 0.6 + 1) * 0.08, 0, 0.35);
+      break;
+    }
+    case 'biollante':
+      bipedIdle(rig, state, time);
+      (rig.necks || []).forEach((n, i) => {
+        n.chain.forEach((s, j) => rot(rig, s, Math.sin(time * 0.6 + i * 1.4 + j * 0.4) * 0.06, 0, Math.sin(time * 0.5 + i) * 0.05));
+        rot(rig, n.head, Math.sin(time * 0.7 + i) * 0.06, Math.sin(time * 0.4 + i * 1.3) * 0.2, 0);
+        rot(rig, n.jaw, Math.max(0, Math.sin(time * 0.4 + i)) * 0.05, 0, 0);
+      });
+      (rig.tentacles || []).forEach((t, ti) => t.forEach((s, i) => rot(rig, s, Math.sin(time * 1.1 + ti + i) * 0.08, 0, Math.sin(time * 0.8 + ti + i) * 0.1)));
+      break;
+    case 'spacegodzilla':
+      bipedIdle(rig, state, time);
+      swayTail(rig, time, 0.09, 0.85);
+      rot(rig, rig.head, Math.sin(time * 0.5) * 0.04, Math.sin(time * 0.4) * 0.22, 0);
+      for (const c of [rig.crystalL, rig.crystalR]) if (c) rot(rig, c, Math.sin(time * 0.7) * 0.02, 0, 0);
+      break;
+    case 'battra':
+      bipedIdle(rig, state, time);
+      flapWings(rig, time, 0.22, 1.7, 0.16);
+      if (rig.wingL2) rot(rig, rig.wingL2, 0, 0, -0.14 - Math.sin(time * 1.7) * 0.12);
+      if (rig.wingR2) rot(rig, rig.wingR2, 0, 0, 0.14 + Math.sin(time * 1.7) * 0.12);
+      rig.visual.position.y = Math.sin(time * 1.4) * 0.08;
+      rot(rig, rig.neck, 0.08, Math.sin(time * 0.4) * 0.24, 0);
+      break;
+    case 'kingcaesar':
+      bipedIdle(rig, state, time);
+      rot(rig, rig.torso, 0.2, 0, 0);
+      rot(rig, rig.neck, -0.14, Math.sin(time * 0.3) * 0.14, 0);
+      rot(rig, rig.armL?.root, 0.2 + Math.sin(time * 0.6) * 0.05, 0, -0.14);
+      rot(rig, rig.armR?.root, 0.2 + Math.sin(time * 0.6 + 1) * 0.05, 0, 0.14);
+      break;
+    case 'jetjaguar':
+      bipedIdle(rig, state, time);
+      rot(rig, rig.head, 0, Math.sin(time * 1.1) * 0.35, 0);
+      rot(rig, rig.armL?.root, 0.12, 0, -0.1);
+      rot(rig, rig.armR?.root, 0.12, 0, 0.1);
+      if (rig.jet) rig.jet.rotation.x = Math.sin(time * 1.2) * 0.03;
+      break;
+    case 'orga':
+      bipedIdle(rig, state, time);
+      rot(rig, rig.torso, 0.18 + Math.sin(time * 0.9) * 0.02, Math.sin(time * 0.3) * 0.03, 0);
+      rot(rig, rig.neck, -0.15, Math.sin(time * 0.35) * 0.12, 0);
+      rot(rig, rig.jaw, Math.max(0, Math.sin(time * 0.9)) * 0.16, 0, 0);
+      rot(rig, rig.armL?.root, 0.2, 0, -0.22);
+      rot(rig, rig.armR?.root, 0.2, 0, 0.22);
+      break;
+    case 'megaguirus':
+      rig.visual.position.y = Math.sin(time * 1.6) * 0.12 + 0.08;
+      rig.segments?.forEach((s, i) => rot(rig, s, Math.sin(time * 1.1 + i * 0.5) * 0.07, Math.sin(time * 0.8 + i * 0.4) * 0.1, 0));
+      flapWings(rig, time, 0.26, 2.6, 0.18);
+      if (rig.wingL2) rot(rig, rig.wingL2, 0, 0, -0.18 - Math.sin(time * 2.6 + 0.5) * 0.16);
+      if (rig.wingR2) rot(rig, rig.wingR2, 0, 0, 0.18 + Math.sin(time * 2.6 + 0.5) * 0.16);
+      rot(rig, rig.head, Math.sin(time * 1.1) * 0.08, Math.sin(time * 0.7) * 0.3, 0);
+      break;
+    case 'kumonga': {
+      const b = Math.sin(time * 1.1) * 0.03;
+      rig.visual.position.y = b;
+      rig.legs?.forEach((l, i) => {
+        rot(rig, l.base, 0, Math.sin(time * 0.8 + i) * 0.03, 0);
+        rot(rig, l.limb.root, Math.sin(time * 0.9 + i * 0.7) * 0.05, 0, Math.sin(time * 0.7 + i) * 0.04);
+      });
+      rot(rig, rig.torso, b * 0.5, Math.sin(time * 0.4) * 0.04, 0);
+      rot(rig, rig.head, Math.sin(time * 0.8) * 0.05, Math.sin(time * 0.6) * 0.22, 0);
+      rot(rig, rig.jaw, Math.max(0, Math.sin(time * 0.7)) * 0.08, 0, 0);
+      break;
+    }
+    case 'titanosaurus':
+      bipedIdle(rig, state, time);
+      swayTail(rig, time, 0.1, 0.9);
+      rot(rig, rig.neck, 0.06, Math.sin(time * 0.4) * 0.16, 0);
+      rot(rig, rig.armL?.root, 0.2, 0, -0.1);
+      rot(rig, rig.armR?.root, 0.2, 0, 0.1);
+      break;
     default:
       bipedIdle(rig, state, time);
   }
@@ -581,6 +853,81 @@ function familyWalk(rig, family, state, time) {
       bipedWalk(rig, state, time, { amp: 0.4, armAmp: 0.35, armOut: 0.1 });
       flapWings(rig, time, 0.14, 1.4, 0.1);
       break;
+    case 'gigan':
+      bipedWalk(rig, state, time, { amp: 0.5, armAmp: 0.25, armOut: 0.1 });
+      if (rig.saw) rig.saw.rotation.z = time * 6;
+      flapWings(rig, time, 0.1, 1.7, 0.08);
+      rot(rig, rig.neck, -0.08, 0, 0);
+      break;
+    case 'megalon':
+      bipedWalk(rig, state, time, { amp: 0.55, armAmp: 0.3, armOut: 0.18 });
+      for (const d of [rig.drillL, rig.drillR]) if (d) d.rotation.z = time * 4;
+      flapWings(rig, time, 0.12, 1.5, 0.1);
+      break;
+    case 'hedorah': {
+      const p = state.walkPhase || 0;
+      rig.visual.position.y = Math.abs(Math.sin(p)) * 0.1;
+      rot(rig, rig.torso, 0.08 + Math.sin(p * 2) * 0.03, Math.sin(p) * 0.1, Math.sin(p) * 0.05);
+      rot(rig, rig.legL?.root, Math.sin(p) * 0.3, 0, 0);
+      rot(rig, rig.legR?.root, -Math.sin(p) * 0.3, 0, 0);
+      rot(rig, rig.armL?.root, Math.sin(p * 2) * 0.15, 0, -0.3);
+      rot(rig, rig.armR?.root, -Math.sin(p * 2) * 0.15, 0, 0.3);
+      break;
+    }
+    case 'biollante':
+      bipedWalk(rig, state, time, { amp: 0.3, armAmp: 0.1, armOut: 0.1 });
+      (rig.necks || []).forEach((n, i) => n.chain.forEach((s, j) => rot(rig, s, Math.sin(state.walkPhase + i + j * 0.5) * 0.04, 0, (i - 1) * 0.03)));
+      (rig.tentacles || []).forEach((t, ti) => t.forEach((s, i) => rot(rig, s, Math.sin(state.walkPhase + ti + i) * 0.1, 0, Math.sin(state.walkPhase * 0.7 + ti + i) * 0.1)));
+      break;
+    case 'spacegodzilla':
+      bipedWalk(rig, state, time, { amp: 0.46, armAmp: 0.28, armOut: 0.08 });
+      break;
+    case 'battra':
+      bipedWalk(rig, state, time, { amp: 0.42, armAmp: 0.1, armOut: 0.12 });
+      flapWings(rig, time, 0.28, 2.8, 0.22);
+      if (rig.wingL2) rot(rig, rig.wingL2, 0, 0, -0.2 - Math.sin(time * 2.8) * 0.18);
+      if (rig.wingR2) rot(rig, rig.wingR2, 0, 0, 0.2 + Math.sin(time * 2.8) * 0.18);
+      break;
+    case 'kingcaesar':
+      bipedWalk(rig, state, time, { amp: 0.4, armAmp: 0.45, armOut: 0.16 });
+      rot(rig, rig.torso, 0.2 + Math.sin(state.walkPhase * 2) * 0.03, 0, 0);
+      rot(rig, rig.neck, -0.16, 0, 0);
+      break;
+    case 'jetjaguar':
+      bipedWalk(rig, state, time, { amp: 0.44, armAmp: 0.5, armOut: 0.05 });
+      rot(rig, rig.torso, 0.03, Math.sin(state.walkPhase) * 0.03, 0);
+      break;
+    case 'orga':
+      bipedWalk(rig, state, time, { amp: 0.44, armAmp: 0.28, armOut: 0.2 });
+      rot(rig, rig.torso, 0.16, Math.sin(state.walkPhase) * 0.04, 0);
+      rot(rig, rig.jaw, Math.max(0, Math.sin(time * 1.4)) * 0.12, 0, 0);
+      break;
+    case 'megaguirus': {
+      const p = state.walkPhase || 0;
+      rig.visual.position.y = Math.abs(Math.sin(p * 0.5)) * 0.12 + 0.08;
+      rig.segments?.forEach((s, i) => rot(rig, s, Math.sin(p + i * 0.4) * 0.06, Math.sin(p + i * 0.6) * 0.1, 0));
+      flapWings(rig, time, 0.3, 3.4, 0.2);
+      if (rig.wingL2) rot(rig, rig.wingL2, 0, 0, -0.22 - Math.sin(time * 3.4 + 0.6) * 0.2);
+      if (rig.wingR2) rot(rig, rig.wingR2, 0, 0, 0.22 + Math.sin(time * 3.4 + 0.6) * 0.2);
+      break;
+    }
+    case 'kumonga': {
+      const p = state.walkPhase || 0;
+      rig.visual.position.y = Math.abs(Math.sin(p * 2)) * 0.03;
+      rig.legs?.forEach((l, i) => {
+        const ph = p + i * 0.7 + (l.side > 0 ? Math.PI : 0);
+        rot(rig, l.base, 0, Math.sin(ph) * 0.06, 0);
+        rot(rig, l.limb.root, Math.sin(ph) * 0.22, 0, Math.sin(ph) * 0.12);
+        rot(rig, l.limb.upper, Math.max(0, Math.sin(ph)) * 0.28, 0, 0);
+      });
+      rot(rig, rig.torso, Math.sin(p * 2) * 0.02, Math.sin(p) * 0.03, 0);
+      break;
+    }
+    case 'titanosaurus':
+      bipedWalk(rig, state, time, { amp: 0.44, armAmp: 0.2, armOut: 0.12 });
+      swayTail(rig, time, 0.12, 1.3, state.walkPhase || 0);
+      rot(rig, rig.neck, -0.1, 0, 0);
+      break;
     default:
       bipedWalk(rig, state, time, {});
   }
@@ -598,6 +945,9 @@ export function animateMonster(rig, state, time, dt) {
     if (rig.mouthGlow) rig.mouthGlow.visible = false;
     return;
   }
+
+  // clear any leftover authored body tilt from a previous special/dodge
+  rig.visual.rotation.set(0, 0, 0);
 
   const speed = state.speed || 0;
   const moving = speed > 0.6 && state.grounded !== false;

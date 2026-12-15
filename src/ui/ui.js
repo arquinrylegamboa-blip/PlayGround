@@ -605,9 +605,11 @@ export class UI {
       statBar('SPEED', m.speedStat),
     ].join('');
     this.menuAbilities.innerHTML = `
+      <div><span>ROLE</span><b>${m.role}</b></div>
       <div><span>LIGHT</span><b>${m.abilities.light}</b></div>
       <div><span>HEAVY</span><b>${m.abilities.heavy}</b></div>
       <div class="special"><span>SPECIAL</span><b>${m.abilities.special}</b></div>
+      <div><span>STYLE</span><b>${m.attackStyle.light.toUpperCase()} / ${m.attackStyle.heavy.toUpperCase()}</b></div>
       <div><span>HEIGHT</span><b>${m.height} M</b></div>
     `;
     this.root.querySelectorAll('.titan-card').forEach((el) => el.classList.toggle('active', el.dataset.titan === m.id));

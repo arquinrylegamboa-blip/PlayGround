@@ -7,16 +7,62 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const damp = (v, target, lambda, dt) => v + (target - v) * (1 - Math.exp(-lambda * dt));
-const BEAM_TYPES = new Set(['beam', 'tripleBeam', 'freezeBeam', 'godrays']);
+const BEAM_TYPES = new Set(['beam', 'tripleBeam', 'freezeBeam', 'godrays', 'prismBeam', 'swarm', 'webShot', 'sonicTorrent']);
 const isBeamSpecial = (sp) => BEAM_TYPES.has(sp?.type);
-const beamAttackDuration = (sp) => sp?.beamDuration ?? (isBeamSpecial(sp) ? 1.8 : 1.15);
+const beamAttackDuration = (sp) => sp?.beamDuration ?? sp?.duration ?? (isBeamSpecial(sp) ? 1.8 : 1.15);
+
+// Fighting-style multipliers: every titan fights a little differently even
+// when it uses the same light/heavy buttons. dur/range/arc/damage/force.
+const STYLE_MODS = {
+  claw: { light: { dur: 0.94, range: 1.0, arc: 1.1, damage: 1.05, force: 0.95 }, heavy: { dur: 1.0, range: 1.05, arc: 1.15, damage: 1.05, force: 1.0 } },
+  fist: { light: { dur: 1.02, range: 0.94, arc: 0.8, damage: 1.12, force: 1.2 }, heavy: { dur: 1.08, range: 1.0, arc: 0.85, damage: 1.12, force: 1.22 } },
+  piston: { light: { dur: 0.74, range: 0.95, arc: 0.75, damage: 0.94, force: 1.12 }, heavy: { dur: 0.88, range: 1.05, arc: 0.7, damage: 1.1, force: 1.3 } },
+  talon: { light: { dur: 0.9, range: 1.05, arc: 1.2, damage: 0.95, force: 0.95 } },
+  beak: { light: { dur: 0.7, range: 1.1, arc: 0.5, damage: 0.9, force: 0.85 } },
+  ram: { light: { dur: 0.95, range: 0.9, arc: 0.7, damage: 1.1, force: 1.3 } },
+  needle: { light: { dur: 0.72, range: 1.05, arc: 0.5, damage: 0.92, force: 0.8 } },
+  fang: { light: { dur: 0.8, range: 0.95, arc: 0.7, damage: 1.08, force: 0.9 } },
+  tusk: { light: { dur: 0.98, range: 1.0, arc: 0.9, damage: 1.12, force: 1.15 } },
+  bite: { light: { dur: 0.76, range: 0.9, arc: 0.6, damage: 1.05, force: 0.9 } },
+  horn: { light: { dur: 0.9, range: 0.95, arc: 0.65, damage: 1.08, force: 1.15 } },
+  hook: { light: { dur: 0.86, range: 1.08, arc: 1.3, damage: 0.9, force: 0.92 }, heavy: { dur: 1.05, range: 1.12, arc: 1.25, damage: 1.12, force: 1.08 } },
+  drill: { light: { dur: 0.82, range: 0.95, arc: 0.7, damage: 1.14, force: 1.28 }, heavy: { dur: 1.0, range: 1.0, arc: 0.8, damage: 1.16, force: 1.25 } },
+  sludge: { light: { dur: 1.18, range: 1.15, arc: 1.35, damage: 0.82, force: 0.78 }, heavy: { dur: 1.2, range: 1.2, arc: 1.4, damage: 0.95, force: 0.9 } },
+  vine: { light: { dur: 1.06, range: 1.45, arc: 1.0, damage: 0.95, force: 0.88 }, heavy: { dur: 1.18, range: 1.35, arc: 1.15, damage: 1.05, force: 0.95 } },
+  crystal: { light: { dur: 0.9, range: 1.0, arc: 0.85, damage: 1.12, force: 1.05 }, heavy: { dur: 1.05, range: 1.1, arc: 0.95, damage: 1.14, force: 1.1 } },
+  tail: { heavy: { dur: 1.12, range: 1.28, arc: 1.7, damage: 1.1, force: 1.16 } },
+  smash: { heavy: { dur: 1.12, range: 1.0, arc: 0.9, damage: 1.2, force: 1.25 } },
+  kick: { heavy: { dur: 0.98, range: 1.15, arc: 0.7, damage: 1.18, force: 1.35 } },
+  tailLash: { heavy: { dur: 1.1, range: 1.3, arc: 1.8, damage: 1.08, force: 1.15 } },
+  wing: { heavy: { dur: 1.04, range: 1.06, arc: 1.55, damage: 1.0, force: 1.12 } },
+  charge: { heavy: { dur: 1.06, range: 1.1, arc: 0.8, damage: 1.16, force: 1.3 } },
+  saw: { heavy: { dur: 1.14, range: 1.08, arc: 1.2, damage: 1.18, force: 1.1 } },
+  collapse: { heavy: { dur: 1.18, range: 1.15, arc: 1.4, damage: 1.0, force: 1.08 } },
+  root: { heavy: { dur: 1.2, range: 1.3, arc: 1.2, damage: 1.08, force: 1.0 } },
+};
+
+function styleStats(base, style) {
+  const mod = STYLE_MODS[style];
+  if (!mod) return base;
+  const m = mod.light || mod.heavy || {};
+  return {
+    ...base,
+    dur: base.dur * (m.dur ?? 1),
+    hit: base.hit * (m.dur ?? 1),
+    range: base.range * (m.range ?? 1),
+    arc: Math.min(Math.PI * 2, base.arc * (m.arc ?? 1)),
+    damage: base.damage * (m.damage ?? 1),
+    force: base.force * (m.force ?? 1),
+  };
+}
 
 function attackStats(def) {
   const a = def.attack / 100;
   const h = def.height;
+  const style = def.attackStyle || {};
   return {
-    light: { dur: 0.52, hit: 0.28, range: h * 0.44, arc: 0.95, damage: 9 + a * 11, force: 6 + a * 7, stamina: 4, cd: 0.04 },
-    heavy: { dur: 0.94, hit: 0.5, range: h * 0.56, arc: 0.8, damage: 18 + a * 19, force: 14 + a * 12, stamina: 12, cd: 0.35 },
+    light: styleStats({ dur: 0.52, hit: 0.28, range: h * 0.44, arc: 0.95, damage: 9 + a * 11, force: 6 + a * 7, stamina: 4, cd: 0.04 }, style.light),
+    heavy: styleStats({ dur: 0.94, hit: 0.5, range: h * 0.56, arc: 0.8, damage: 18 + a * 19, force: 14 + a * 12, stamina: 12, cd: 0.35 }, style.heavy),
     tail: { dur: 0.82, hit: 0.4, range: h * 0.72, arc: 1.85, damage: 14 + a * 13, force: 12 + a * 9, stamina: 10, cd: 0.25 },
     bite: { dur: 0.62, hit: 0.3, range: h * 0.36, arc: 0.62, damage: 12 + a * 15, force: 8 + a * 7, stamina: 5, cd: 0.08 },
     stomp: { dur: 0.82, hit: 0.56, range: h * 0.46, arc: TAU, damage: 14 + a * 13, force: 16 + a * 11, stamina: 10, cd: 0.4, aoe: true },
@@ -585,7 +631,7 @@ export class Monster {
     const aimFrom = (origin) => (aimPoint ? aimPoint.clone().sub(origin).normalize() : this.forward);
     const dir = aimFrom(head);
     a.beamAim = aimMonster;
-    if (sp.type === 'beam' || sp.type === 'freezeBeam') {
+    if (isBeamSpecial(sp) && sp.type !== 'tripleBeam' && sp.type !== 'godrays') {
       const hold = sp.beamHold ?? sp.beamDuration ?? (this.isPlayer ? 2.6 : 2.2);
       const beam = this.game.spawnBeam(this, head, dir, sp, sp.beamWidth ?? 1.25, hold);
       this.activeBeams.push(beam);
@@ -608,16 +654,46 @@ export class Monster {
       for (const o of origins) this.activeBeams.push(this.game.spawnBeam(this, o, aimFrom(o), sp, 1.0, 1.1, 0.35));
       this.beamStop = this.game.audio.beamStart(this.def, 1.2);
       this.game.hud?.cinematic(this, 1.0);
-    } else if (sp.type === 'pulse' || sp.type === 'shockwave' || sp.type === 'cleave' || sp.type === 'firestorm' || sp.type === 'acid') {
-      const center = this.root.position.clone().addScaledVector(dir, this.height * 0.28);
-      const radius = sp.range;
-      this.game.aoe(this, center, radius, sp.damage, 26, sp.type, { building: true, color: sp.color });
+    } else {
+      const dashType = sp.type === 'sawStorm' || sp.type === 'drillRush' || sp.type === 'jetStrike';
+      const rainType = sp.type === 'toxicRain' || sp.type === 'sporeStorm';
+      if (dashType) {
+        a.dash = {
+          dir: this.forward.clone(),
+          speed: sp.type === 'jetStrike' ? 88 : sp.type === 'drillRush' ? 64 : 54,
+          left: Math.max(0.28, (sp.duration ?? 1.0) * 0.82),
+        };
+        this.game.effects.dust(this.root.position.clone(), this.radius * 1.2, 22, 0xa89a86);
+        this.game.audio.whoosh();
+      }
+      const center = dashType
+        ? this.root.position.clone().addScaledVector(this.forward, sp.range * 0.38).setY(Math.max(1, this.height * 0.3))
+        : (aimPoint ? aimPoint.clone() : this.root.position.clone().addScaledVector(dir, Math.min(sp.range * 0.7, this.height * 1.5)).setY(Math.max(1, this.height * 0.5)));
+      const radius = dashType ? sp.range * 0.82 : rainType ? sp.range * 0.72 : sp.range * 0.88;
+      this.game.aoe(this, center, radius, sp.damage, 30, sp.type, { building: true, color: sp.color });
       this.game.effects.shockwave(this.root.position, radius, sp.color);
-      if (sp.type === 'firestorm') this.game.effects.fire(center, 60, sp.color, 5);
-      if (sp.type === 'acid') this.game.effects.acid(center, 50, sp.color);
-      if (sp.type === 'cleave') this.game.effects.sparks(center, 40, sp.color, 30);
-      this.game.effects.explosion(center, sp.type === 'pulse' ? 1.3 : 0.8, sp.color);
+      if (sp.type === 'firestorm' || sp.type === 'jetStrike') this.game.effects.fire(center, 55, sp.color, 4.5);
+      if (rainType || sp.type === 'acid') this.game.effects.acid(center, 60, sp.color);
+      if (rainType || sp.type === 'cleave' || sp.type === 'sawStorm' || sp.type === 'sonicWave') this.game.effects.sparks(center, 36, sp.color, 26);
+      if (sp.type === 'drillRush') {
+        this.game.effects.dust(center, this.radius * 1.6, 34, 0x8a7a68);
+        this.game.effects.explosion(center, 1.1, sp.color);
+      }
+      if (sp.type === 'sawStorm') {
+        this.game.effects.sparks(center, 46, sp.color, 34);
+        this.game.effects.dust(center, this.radius, 18, 0xa89a86);
+      }
+      if (sp.type === 'energyDrain') {
+        const target = this.findBeamAim(sp.range);
+        const heal = sp.heal ?? 70;
+        this.hp = Math.min(this.maxHp, this.hp + heal);
+        if (target) this.game.effects.sparks(target.root.position.clone().setY(target.root.position.y + target.height * 0.5), 30, sp.color, 22);
+        this.game.hud?.toast(`${this.name} DRAINS LIFE`, 'info');
+        if (this === this.game.player) this.game.effects.shakeCamera(0.3, 0.4);
+      }
+      this.game.effects.explosion(center, sp.type === 'pulse' ? 1.3 : rainType ? 0.6 : 0.85, sp.color);
       this.game.audio.explosion(1.2);
+      this.game.hud?.cinematic(this, 0.8);
       this.game.effects.shakeCamera(0.9, 0.8);
     }
   }
@@ -634,6 +710,14 @@ export class Monster {
 
   updateSpecial(dt, a) {
     const sp = a.special;
+    if (a.dash) {
+      const d = a.dash;
+      this.root.position.addScaledVector(d.dir, d.speed * dt);
+      this.resolveCollisions(dt, false);
+      d.left -= dt;
+      if (Math.random() < 0.35) this.game.effects.dust(this.root.position.clone(), this.radius * 0.7, 3, 0xa89a86);
+      if (d.left <= 0) a.dash = null;
+    }
     if (!this.activeBeams.length) return;
     const perBeamTick = !!sp.beamPerBeamTick;
     if (!perBeamTick) a.tick = (a.tick || 0) - dt;
