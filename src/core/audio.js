@@ -4,9 +4,14 @@
    back to the synthesizer when unavailable. */
 
 // Sampled roars keyed by titan id. `url` is relative to Vite's BASE_URL.
+// A titan can list several variants; they are rotated so a roar never repeats
+// back-to-back when more than one clip is available.
 const ROAR_SAMPLES = {
-  godzilla2014: { url: 'audio/godzilla-2014-roar.mp3', gain: 0.62, rate: 1 },
-  kong2021: { url: 'audio/kong-2021-roar.mp3', gain: 0.66, rate: 1 },
+  godzilla2014: [{ url: 'audio/godzilla-2014-roar.mp3', gain: 0.62, rate: 1 }],
+  kong2021: [
+    { url: 'audio/kong-2021-roar.mp3', gain: 0.66, rate: 1 },
+    { url: 'audio/kong-2021-roar-2.mp3', gain: 0.64, rate: 1 },
+  ],
 };
 
 export class AudioEngine {
@@ -19,6 +24,7 @@ export class AudioEngine {
     this.noiseBuffer = null;
     this.samples = new Map();
     this.sampleLoads = new Map();
+    this.lastSample = new Map();
     this.ambient = null;
     this.rain = null;
     this.weather = 'clear';
@@ -64,18 +70,19 @@ export class AudioEngine {
   }
 
   preloadSamples() {
-    for (const key of Object.keys(ROAR_SAMPLES)) this.loadSample(key);
+    for (const variants of Object.values(ROAR_SAMPLES)) {
+      for (const entry of variants) this.loadSample(entry);
+    }
   }
 
-  loadSample(key) {
-    if (!this.ctx) return Promise.resolve(null);
+  loadSample(entry) {
+    if (!this.ctx || !entry?.url) return Promise.resolve(null);
+    const key = entry.url;
     if (this.samples.has(key)) return Promise.resolve(this.samples.get(key));
     if (this.sampleLoads.has(key)) return this.sampleLoads.get(key);
-    const def = ROAR_SAMPLES[key];
-    if (!def) return Promise.resolve(null);
     const job = (async () => {
       try {
-        const res = await fetch(this.sampleUrl(def.url));
+        const res = await fetch(this.sampleUrl(key));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.arrayBuffer();
         const buffer = await this.ctx.decodeAudioData(data);
@@ -92,8 +99,8 @@ export class AudioEngine {
     return job;
   }
 
-  playSample(key, { gain = 0.6, rate = 1, pan = 0 } = {}) {
-    const buffer = this.samples.get(key);
+  playSample(url, { gain = 0.6, rate = 1, pan = 0 } = {}) {
+    const buffer = this.samples.get(url);
     if (!buffer || !this.ctx) return false;
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
@@ -200,11 +207,20 @@ export class AudioEngine {
     this.lastRoar = now;
     const f = def.family;
     const pan = (Math.random() - 0.5) * 0.6;
-    const sample = ROAR_SAMPLES[def.id];
-    if (sample) {
-      if (this.playSample(def.id, { gain: sample.gain, rate: sample.rate ?? 1, pan })) return;
+    const variants = ROAR_SAMPLES[def.id];
+    if (variants) {
+      const ready = variants.filter((v) => this.samples.has(v.url));
+      if (ready.length) {
+        const last = this.lastSample.get(def.id);
+        const pool = ready.length > 1 ? ready.filter((v) => v.url !== last) : ready;
+        const pick = pool[Math.floor(Math.random() * pool.length)] || ready[0];
+        if (this.playSample(pick.url, { gain: pick.gain, rate: pick.rate ?? 1, pan })) {
+          this.lastSample.set(def.id, pick.url);
+          return;
+        }
+      }
       // Not decoded yet (or blocked): keep loading and use the synth fallback.
-      this.loadSample(def.id);
+      for (const v of variants) this.loadSample(v);
     }
     if (f === 'rodan') {
       this.tone({ freq: 620, endFreq: 240, type: 'sawtooth', dur: 1.1, gain: 0.15, filter: { type: 'bandpass', freq: 1600, endFreq: 500 }, q: 2, pan });
